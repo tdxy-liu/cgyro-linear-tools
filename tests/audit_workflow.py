@@ -21,11 +21,15 @@ def main():
         with patch('desktop.messagebox.showerror',side_effect=lambda t,m,**kw:errors.append(t+': '+m)):
             settle(app);report['tabs']=[app.tabs.tab(t,'text') for t in app.tabs.tabs()]
             assert report['tabs']==['01  提交','02  绘图','03  导出']
+            assert not any(v.get() for v in app.plot_choices.values()),'Plot choices must start empty'
+            if args.screenshots:
+                app.tabs.select(app.plot_page);settle(app);snapshot(app,args.output/'empty-plot-selection.png');app.tabs.select(app.submit_page)
             ft=font.Font(root=app,family=app.family,size=10)
             assert 0<ft.measure('中')<ft.measure(r'\u4e2d')/2
             report['cjk']=app.family;report['scale']=app.ui_scale
             app.source.set(str(args.fixture));app.read_source();settle(app,60)
             assert app.sources and not errors
+            assert not any(v.get() for v in app.plot_choices.values()),'Reading data must not select diagnostics'
             app.params['pixels'].set('128')
             for k,v in app.plot_choices.items():v.set(k in ('h_phase','h_amplitude','h_real','h_imag'))
             app.draw_selected();settle(app,120)
@@ -41,12 +45,26 @@ def main():
             saved=app.workspace_record();app.restore_workspace(saved);settle(app)
             report['exports']=True
             # Submission generation only, no remote submission or upload.
-            app.scan_vars['name'].set('GUI_audit');app.scan_vars['N_ENERGY'].set('8,12');app.scan_vars['N_XI'].set('16,36')
+            app.scan_vars['name'].set('GUI_audit')
+            app.restore_scan_definition(dict(ky=dict(mode='original'),axes=[dict(name='N_ENERGY',mode='list',values='8,12'),dict(name='N_XI',mode='list',values='16,36')]))
             app.make_plan();settle(app,60)
             assert app.submit_mode.get()=='jobs' and app.jobs.selection(),errors
             manifest=json.loads((DATA/'projects'/app.jobs.selection()[0]/'manifest.json').read_text(encoding='utf-8'))
             assert len(manifest['cases'])==4
             report['independent_axes']=True;app.submit_mode.set('config');app.show_submit()
+            app.parameter_browser();settle(app)
+            dialog=app.scan_parameter_window
+            tree=next(w for w in descendants(dialog) if isinstance(w,ttk.Treeview))
+            tree.selection_set('FREQ_TOL');settle(app)
+            entries=[w for w in descendants(dialog) if isinstance(w,ttk.Entry)]
+            entries[-1].delete(0,'end');entries[-1].insert(0,'0.002')
+            next(w for w in descendants(dialog) if isinstance(w,ttk.Button) and w.cget('text')=='设为固定值').invoke();settle(app)
+            assert app.fixed_parameters['FREQ_TOL']==.002
+            if args.screenshots:snapshot(dialog,args.output/'fixed-parameters.png')
+            dialog.destroy();app.preview_scan();settle(app)
+            if args.screenshots:snapshot(app.scan_preview_window,args.output/'scan-preview.png')
+            app.scan_preview_window.destroy()
+            report['parameter_browser']=True
             report['sizes']=[]
             for size in ['1280x900','1120x760']:
                 app.geometry(size+'+20+20');settle(app);report['sizes'].append(size)

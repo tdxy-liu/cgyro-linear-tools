@@ -1,0 +1,1993 @@
+{
+  "reference": "https://github.com/Liu-s-CGYRO-project/CGYRO_TGLF_scan/releases/tag/omfit/tdxy-liu/cgyro-tglf/1.24.73",
+  "release_zip_sha256": "b04c1fdd1d20928c3336c2396e700fbc5b329ce70ac45e0e8f6ea2df24f4a83b",
+  "fields": {
+    "DELTA_T": {
+      "label": "时间步长",
+      "group": "time",
+      "reference": 0.01,
+      "kind": "float",
+      "positive": true,
+      "help": [
+        "正实数，如 0.01、0.005。",
+        "时间积分步长；减小通常有助于时间精度和稳定性，但会增加步数。",
+        "时间以 a/c_s 归一化。",
+        "固定步长由此设定；自适应算法还受 ERROR_TOL 控制。"
+      ]
+    },
+    "DELTA_T_METHOD": {
+      "label": "时间积分方法",
+      "group": "time",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0、1、2、3。",
+        "选择时间积分算法。",
+        "无量纲选择器。",
+        "0：固定 RK4；1：自适应 Cash–Karp 6:5(4)；2：自适应 Bogacki–Shampine 7:5(4)；3：自适应 Verner 10:7(6)。"
+      ]
+    },
+    "ERROR_TOL": {
+      "label": "积分误差容限",
+      "group": "time",
+      "reference": 6e-05,
+      "kind": "float",
+      "positive": true,
+      "help": [
+        "正实数，如 6e-5、1e-4。",
+        "时间积分误差容限；更小的值要求更严格的积分精度，自适应方法据此调整步长。",
+        "无量纲误差阈值。",
+        "与线性本征频率收敛标准 FREQ_TOL 不同。网页与不同源码版本的默认值可能不同。"
+      ]
+    },
+    "MAX_TIME": {
+      "label": "运行时长",
+      "group": "time",
+      "reference": 100.0,
+      "kind": "float",
+      "positive": true,
+      "help": [
+        "正实数，如 100、200。",
+        "本轮积分的终止时间上限。",
+        "时间以 a/c_s 归一化，不是秒。",
+        "线性计算若先达到频率收敛条件，可能提前结束。"
+      ]
+    },
+    "PRINT_STEP": {
+      "label": "输出步数间隔",
+      "group": "time",
+      "reference": 100,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "正整数，如 10、100。",
+        "每隔多少个积分步输出一次时间数据。",
+        "积分步数。",
+        "数值越小，输出越密集、文件越大；不直接改变物理模型。"
+      ]
+    },
+    "FREQ_TOL": {
+      "label": "频率收敛容限",
+      "group": "time",
+      "reference": 0.001,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "通常填写正实数，如 0.001。",
+        "线性模本征频率的收敛容限；控制何时可认定频率和增长率已稳定。",
+        "无量纲收敛阈值。",
+        "仅用于线性收敛判定，不是时间步长或积分局部误差。"
+      ]
+    },
+    "N_RADIAL": {
+      "label": "径向网格",
+      "group": "grid",
+      "reference": 4,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "正偶数；线性常从 4 起，如 4、8、16。",
+        "保留的径向 Fourier 波数个数，控制径向谱分辨率。",
+        "波数个数。",
+        "不是剖面半径扫描点数。线性 BOX_SIZE=1 可小至 2，官网建议至少 4；非线性需独立确认网格收敛。"
+      ]
+    },
+    "N_THETA": {
+      "label": "极向网格",
+      "group": "grid",
+      "reference": 24,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "正整数，如 24、32、48。",
+        "沿极向角的网格点数，分布函数与场共用该网格。",
+        "网格点数。",
+        "必须能被 THETA_PLOT 整除；NUP_THETA 决定极向离散精度，不能代替网格收敛检查。"
+      ]
+    },
+    "N_ENERGY": {
+      "label": "能量网格",
+      "group": "grid",
+      "reference": 8,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "正整数，如 8、12、16。",
+        "速度空间能量方向的广义 Laguerre 伪谱节点数。",
+        "节点数。",
+        "增大提高能量积分分辨率，也增加计算量；与 E_MAX 配合使用。"
+      ]
+    },
+    "N_XI": {
+      "label": "俯仰角网格",
+      "group": "grid",
+      "reference": 16,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "正整数，如 16、24、32。",
+        "俯仰角 ξ 方向的 Legendre 伪谱分辨率。",
+        "节点 / 保留多项式数。",
+        "控制平行、垂直速度比例方向的分辨率，不是能量节点数。"
+      ]
+    },
+    "E_MAX": {
+      "label": "能量上限",
+      "group": "grid",
+      "reference": 8.0,
+      "kind": "float",
+      "positive": true,
+      "help": [
+        "正实数，如 8、12。",
+        "速度空间能量积分的无量纲能量上限。",
+        "无量纲能量；不是 keV。",
+        "对应 Maxwellian 尾部因子 exp(-E_MAX)；提高上限时也需确认 N_ENERGY 足够。"
+      ]
+    },
+    "BOX_SIZE": {
+      "label": "径向盒尺寸倍数",
+      "group": "grid",
+      "reference": 1,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "正整数，如 1、2、4。",
+        "径向计算域相对参考奇异面间距的倍数，L_x/a=BOX_SIZE·r/(q s)。",
+        "无量纲倍数。",
+        "增大计算域时通常也需调整 N_RADIAL；不是选择实验剖面的半径范围。"
+      ]
+    },
+    "N_FIELD": {
+      "label": "场数量",
+      "group": "model",
+      "reference": 1,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数 1、2、3。",
+        "选择演化的电磁扰动场数。",
+        "无量纲选择器。",
+        "1：静电势 φ；2：φ 与平行磁矢势 A∥；3：再包含平行磁场扰动 B∥。电磁计算要求非零 BETAE_UNIT 和动力学电子。"
+      ]
+    },
+    "COLLISION_MODEL": {
+      "label": "碰撞模型",
+      "group": "model",
+      "reference": 4,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "常用整数 1、2、4、5；较新源码另有 6、7。",
+        "选择线性化碰撞算符及其近似。",
+        "无量纲选择器。",
+        "1：Lorentz 电子碰撞；2：Connor；4：Sugama；5：简化 Lorentz。新版 6 为 Landau，7 为 Galerkin Sugama，需服务器版本支持。独立指定 Zeff 仅用于 1、5。"
+      ]
+    },
+    "NU_EE": {
+      "label": "电子碰撞频率",
+      "group": "model",
+      "reference": 0.1,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "非负实数，如 0、0.01、0.1。",
+        "归一化电子–电子碰撞频率，其他粒子的碰撞率由组成自洽确定。",
+        "以 c_s/a 归一化，即填写 a·ν_ee/c_s。",
+        "0 表示关闭碰撞；不可填负数。这里不是直接填写 Hz。"
+      ]
+    },
+    "NU_EE_SCALE": {
+      "label": "碰撞频率系数",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "非负实数，如 0、0.5、1、2。",
+        "对由实验剖面计算出的碰撞率统一乘以该因子。",
+        "无量纲倍率；1 不缩放。",
+        "原生代码中用于 PROFILE_MODEL=2。局部输入 PROFILE_MODEL=1 应直接调整 NU_EE。"
+      ]
+    },
+    "Z_EFF": {
+      "label": "有效电荷数 Zeff",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": true,
+      "help": [
+        "不小于 1 的有限实数，如 1、1.9。",
+        "有效电荷数，Zeff=Σ n_i Z_i²/n_e，表征电子–离子有效碰撞贡献。",
+        "无量纲。",
+        "需 Z_EFF_METHOD=1 且 COLLISION_MODEL=1 或 5。工程的“仅保留主离子和 Zeff”保存删除杂质前完整粒子组成算出的值。"
+      ]
+    },
+    "Z_EFF_METHOD": {
+      "label": "Zeff 来源",
+      "group": "model",
+      "reference": 2,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数 1 或 2。",
+        "控制求解器从何处取得有效电荷数。",
+        "无量纲选择器。",
+        "1：使用 Z_EFF 指定值；2：按实际参与计算的离子密度和电荷重新计算。仅模型 1、5 使用独立指定值。“仅保留主离子和 Zeff”产生的输入需保持 1；若用 2，纯 H/D/T 通常得到 1。"
+      ]
+    },
+    "COLLISION_FIELD_MODEL": {
+      "label": "碰撞场更新",
+      "group": "model",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否在碰撞更新中包括自洽场的修正。",
+        "0 关闭，1 开启。",
+        "与 N_FIELD 选择几个电磁场不同；具体是否使用取决于碰撞模型。"
+      ]
+    },
+    "COLLISION_MOM_RESTORE": {
+      "label": "碰撞动量守恒",
+      "group": "model",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否包含碰撞算符的动量守恒恢复项。",
+        "0 关闭，1 开启。",
+        "适用于支持该项的碰撞模型。关闭可改变守恒性质，通常用于算符对比或测试。"
+      ]
+    },
+    "COLLISION_ENE_RESTORE": {
+      "label": "碰撞能量守恒",
+      "group": "model",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否包含碰撞算符的能量守恒恢复项。",
+        "0 关闭，1 开启。",
+        "在 Sugama 模型中控制相应修正；不是能量网格开关。"
+      ]
+    },
+    "COLLISION_ENE_DIFFUSION": {
+      "label": "碰撞能量扩散",
+      "group": "model",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否包含速度空间能量扩散的碰撞项。",
+        "0 关闭，1 开启。",
+        "用于支持该项的碰撞模型；关闭会简化碰撞物理。"
+      ]
+    },
+    "COLLISION_KPERP": {
+      "label": "碰撞垂直波数项",
+      "group": "model",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否包括碰撞算符中的垂直波数 / 有限 Larmor 半径修正项。",
+        "0 关闭，1 开启。",
+        "不是 ky 取值开关；应结合碰撞模型选择。"
+      ]
+    },
+    "BETAE_UNIT": {
+      "label": "电子 beta",
+      "group": "model",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "非负实数；电磁计算需大于 0。",
+        "以 B_unit 定义的电子 beta：CGS 中 β_e=8π n_e T_e/B_unit²。",
+        "无量纲比值，不是百分数。",
+        "例如 1% 应填 0.01。控制电磁耦合，也进入自洽压力梯度；N_FIELD>1 不能设为 0。"
+      ]
+    },
+    "BETAE_UNIT_SCALE": {
+      "label": "电子 beta 系数",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "非负实数，如 0、0.5、1、2。",
+        "对实验剖面生成的电子 beta 乘以该因子。",
+        "无量纲倍率。",
+        "用于 PROFILE_MODEL=2；局部输入应直接调整 BETAE_UNIT。"
+      ]
+    },
+    "BETA_STAR_SCALE": {
+      "label": "压力梯度系数",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "通常使用非负实数，如 0、0.5、1、2。",
+        "缩放由粒子压力及梯度计算出的平衡压力梯度驱动 β*。",
+        "无量纲倍率。",
+        "用于单独控制压力梯度效应；不等同于改变 BETAE_UNIT。1 保留自洽值，0 移除该压力梯度贡献。"
+      ]
+    },
+    "NUP_RADIAL": {
+      "label": "径向耗散阶数",
+      "group": "algorithm",
+      "reference": 3,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数 1、2、3、4。",
+        "径向谱迎风耗散的阶次参数，改变对径向细尺度的耗散形式。",
+        "无量纲阶次。",
+        "与强度 UP_RADIAL 分开设置；不能用 0 关闭，关闭应使用强度系数。取值范围按原生 cgyro_check 核对。"
+      ]
+    },
+    "NUP_THETA": {
+      "label": "极向耗散阶数",
+      "group": "algorithm",
+      "reference": 3,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数 1、2、3。",
+        "控制极向守恒迎风离散的精度阶。",
+        "无量纲选择器。",
+        "1：一阶；2：三阶；3：五阶。耗散强度另由 UP_THETA 控制。"
+      ]
+    },
+    "NUP_ALPHA": {
+      "label": "环向耗散阶数",
+      "group": "algorithm",
+      "reference": 3,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数 1、2、3、4。",
+        "副法向 / 环向谱迎风耗散的阶次参数。",
+        "无量纲阶次。",
+        "强度另由 UP_ALPHA 控制；UP_ALPHA=0 时该耗散强度为零。"
+      ]
+    },
+    "UP_RADIAL": {
+      "label": "径向耗散强度",
+      "group": "algorithm",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "通常为非负实数，如 0、0.5、1。",
+        "径向谱迎风数值耗散的强度倍率。",
+        "无量纲系数。",
+        "0 关闭这一数值耗散。它是数值控制，不是实验粒子或热扩散系数。"
+      ]
+    },
+    "UP_THETA": {
+      "label": "极向耗散强度",
+      "group": "algorithm",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "通常为非负实数，如 0、0.5、1。",
+        "极向迎风数值耗散的强度倍率。",
+        "无量纲系数。",
+        "离散阶次由 NUP_THETA 决定；改变耗散后需确认结果对数值设置不敏感。"
+      ]
+    },
+    "UP_ALPHA": {
+      "label": "环向耗散强度",
+      "group": "algorithm",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "通常为非负实数，如 0、0.5、1。",
+        "副法向 / 环向谱迎风数值耗散的强度倍率。",
+        "无量纲系数。",
+        "0 关闭这一耗散；不是环向旋转速度。"
+      ]
+    },
+    "MPI_RANK_ORDER": {
+      "label": "MPI 分配顺序",
+      "group": "algorithm",
+      "reference": 2,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数 1 或 2。",
+        "调整 MPI 进程的内部排列，以适应硬件通信拓扑。",
+        "数值并行选项，不是物理参数。",
+        "1：深度优先；2：广度优先。最佳值依赖机器和问题规模。"
+      ]
+    },
+    "VELOCITY_ORDER": {
+      "label": "速度空间顺序",
+      "group": "algorithm",
+      "reference": 1,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数 1 或 2。",
+        "选择速度空间与粒子种类的内部循环 / 通信顺序。",
+        "数值并行选项，不是物理参数。",
+        "1：粒子种类内层、能量外层；2：ξ 内层、粒子外层。2 有额外 MPI 整除要求；重启文件格式与该设置相关。"
+      ]
+    },
+    "Q": {
+      "label": "安全因子",
+      "group": "geometry",
+      "reference": 2.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "按 CGYRO 约定通常填写正实数，如 1.5、2。",
+        "磁面安全因子 q，描述磁力线的环向与极向绕行关系。",
+        "无量纲。",
+        "电流和磁场方向由 IPCCW、BTCCW 指定。PROFILE_MODEL=2 时由实验剖面取得。"
+      ]
+    },
+    "S": {
+      "label": "磁剪切",
+      "group": "geometry",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可正、零或负。",
+        "磁剪切 s=(r/q) dq/dr，负值对应反磁剪切。",
+        "无量纲。",
+        "PROFILE_MODEL=2 时从 q 剖面求得；与 GAMMA_E、GAMMA_P 的流剪切不同。"
+      ]
+    },
+    "RMIN": {
+      "label": "归一化小半径",
+      "group": "geometry",
+      "reference": 0.5,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "正实数；闭合磁面通常 0<RMIN≤1。",
+        "局部磁面的归一化小半径 r/a。",
+        "以末闭合磁面小半径 a 归一化。",
+        "不是米，也不必等于归一化环向磁通坐标 rho。"
+      ]
+    },
+    "RMAJ": {
+      "label": "归一化大半径",
+      "group": "geometry",
+      "reference": 3.0,
+      "kind": "float",
+      "positive": true,
+      "help": [
+        "正实数，如 3。",
+        "局部磁面中心大半径 R_0/a。",
+        "以小半径 a 归一化。",
+        "不是以大半径自身归一化，也不是米。"
+      ]
+    },
+    "KAPPA": {
+      "label": "拉长比",
+      "group": "geometry",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": true,
+      "help": [
+        "正实数；圆截面为 1。",
+        "磁面拉长比 κ，描述垂直与水平尺度之比。",
+        "无量纲。",
+        "与几何模型配合；PROFILE_MODEL=2 时由剖面读取。"
+      ]
+    },
+    "DELTA": {
+      "label": "三角形变",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数；Miller 几何要求 |δ|<1。",
+        "磁面的三角形变 δ，符号区分正、负三角形变。",
+        "无量纲。",
+        "不是百分数；δ=0 对应无三角形变。"
+      ]
+    },
+    "SHIFT": {
+      "label": "磁轴偏移梯度",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可带正负号。",
+        "磁面中心大半径的径向导数 dR_0/dr，即 Shafranov 位移梯度。",
+        "长度之比，无量纲。",
+        "不是磁轴位移的绝对长度；PROFILE_MODEL=2 时从平衡数据计算。"
+      ]
+    },
+    "S_KAPPA": {
+      "label": "拉长比剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可带正负号。",
+        "拉长比的径向剪切 s_κ=(r/κ) dκ/dr。",
+        "无量纲。",
+        "κ 的大小由 KAPPA 决定，这里控制其径向变化。"
+      ]
+    },
+    "S_DELTA": {
+      "label": "三角形变剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可带正负号。",
+        "三角形变的径向变化率，官网定义 s_δ=r dδ/dr。",
+        "无量纲。",
+        "δ 的大小由 DELTA 决定；按所用 CGYRO 几何版本的归一化约定解释。"
+      ]
+    },
+    "PX0": {
+      "label": "气球模角参数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "实数 0≤PX0<1。",
+        "线性气球模角参数 PX0=θ_0/(2π)，改变模结构的气球模相位。",
+        "无量纲；不是直接填写弧度。",
+        "仅用于线性计算；通常最不稳定分支在 0 附近，具体需扫描确认。"
+      ]
+    },
+    "EQUILIBRIUM_MODEL": {
+      "label": "平衡模型",
+      "group": "geometry",
+      "reference": 2,
+      "kind": "int",
+      "positive": true,
+      "help": [
+        "整数选择器。官网列出 1、2、3；可用项取决于 CGYRO 版本。",
+        "选择局部磁面几何的参数化方法。",
+        "1：s–α；2：Miller（新版扩展为 MXH）；官网旧项 3：一般 Fourier 参数化。",
+        "核对的新版 cgyro_check 只接受 1、2，不可假定服务器支持 3。PROFILE_MODEL=2 不支持 s–α。几何系数应与模型匹配。"
+      ]
+    },
+    "GAMMA_E": {
+      "label": "E×B 剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可正、零或负。",
+        "E×B 剪切率：GAMMA_E=(a/c_s)γ_E，γ_E=−(r/q)dω_0/dr。",
+        "频率以 c_s/a 归一化，不是 Hz。",
+        "CGYRO 在线性计算中将其置零；本工程当前提交的是线性扫描，因此该数值不会引入 E×B 剪切效应。"
+      ]
+    },
+    "GAMMA_P": {
+      "label": "旋转剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可正、零或负。",
+        "旋转 / 平行流剪切率：GAMMA_P=(a/c_s)γ_p，γ_p=−R_0 dω_0/dr。",
+        "频率以 c_s/a 归一化。",
+        "与 GAMMA_E 物理作用不同；两者若来自同一旋转剖面，应保持相互关系一致。"
+      ]
+    },
+    "MACH": {
+      "label": "旋转马赫数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数；0 表示无该平衡旋转。",
+        "旋转马赫数 M=ω_0 R_0/c_s，衡量平衡环向流速相对于声速的大小。",
+        "无量纲。",
+        "ROTATION_MODEL=1 为弱旋转；模型 2 包含声速量级旋转及离心效应。"
+      ]
+    },
+    "HIPREC_FLAG": {
+      "label": "二进制输出双精度",
+      "group": "output",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "控制二进制结果数组的写出精度。",
+        "0：float32 / complex64；1：float64 / complex128。",
+        "原生默认 0。需要双精度场数据时设为 1，并按需开启 FIELD_PRINT_FLAG、MOMENT_PRINT_FLAG；本项不代替时间积分的 ERROR_TOL，也不等同于 H_PRINT_FLAG。"
+      ]
+    },
+    "FIELD_PRINT_FLAG": {
+      "label": "输出场数据",
+      "group": "output",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "控制电磁扰动场 A∥、B∥ 的大数组输出。",
+        "0 不额外输出，1 输出。",
+        "静电势 φ 的基本输出仍会保留；本开关不决定是否演化电磁场，场由 N_FIELD 决定。"
+      ]
+    },
+    "MOMENT_PRINT_FLAG": {
+      "label": "输出粒子矩",
+      "group": "output",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "控制密度、能量等粒子扰动矩的大数组输出。",
+        "0 关闭，1 开启。",
+        "输出量可能显著增加；不改变物理方程。"
+      ]
+    },
+    "H_PRINT_FLAG": {
+      "label": "输出分布函数",
+      "group": "output",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "单模运行时是否输出分布函数数据。",
+        "0 关闭，1 开启。",
+        "数据体积可能很大；不是启用动力学粒子的开关。"
+      ]
+    },
+    "SILENT_FLAG": {
+      "label": "精简终端输出",
+      "group": "output",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否减少运行时的终端信息。",
+        "0 正常输出，1 精简输出。",
+        "只影响日志显示，不改变数值模型。"
+      ]
+    },
+    "ALPHA_POLY": {
+      "label": "能量多项式参数",
+      "group": "grid",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "E_FIX": {
+      "label": "能量网格模式",
+      "group": "grid",
+      "reference": 2,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "RESTART_STEP": {
+      "label": "检查点写出间隔",
+      "group": "time",
+      "reference": 10,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "正整数，如 10。",
+        "每隔多少次常规数据输出写一次重启数据。",
+        "PRINT_STEP 输出周期的倍数。",
+        "PRINT_STEP=100、RESTART_STEP=10 表示每 1000 个积分步写一次。"
+      ]
+    },
+    "RESTART_PRESERVATION_MODE": {
+      "label": "检查点保留方式",
+      "group": "time",
+      "reference": 3,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "MPIIO_STRIPE_FACTOR": {
+      "label": "MPI-IO 条带数",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "MPIIO_SMALL_STRIPE_FACTOR": {
+      "label": "小文件 MPI-IO 条带数",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "N_WAVE": {
+      "label": "波数算法参数",
+      "group": "algorithm",
+      "reference": 2,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "CONSTANT_STREAM_FLAG": {
+      "label": "平行流项处理",
+      "group": "algorithm",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "EXPLICIT_TRAP_FLAG": {
+      "label": "显式俘获项",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "IPCCW": {
+      "label": "等离子体电流方向",
+      "group": "geometry",
+      "reference": -1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "+1 或 −1。",
+        "规定等离子体电流方向。",
+        "从装置上方看：+1 逆时针，−1 顺时针。",
+        "会与 BTCCW 一起决定内部带符号 q 及频率方向约定。"
+      ]
+    },
+    "BTCCW": {
+      "label": "环向磁场方向",
+      "group": "geometry",
+      "reference": -1.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "+1 或 −1。",
+        "规定环向磁场的方向。",
+        "从装置上方看：+1 逆时针，−1 顺时针。",
+        "符号约定应与实验平衡和 IPCCW 一致。"
+      ]
+    },
+    "PROFILE_MODEL": {
+      "label": "剖面输入来源",
+      "group": "geometry",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 1 或 2。",
+        "选择局部平衡与粒子参数的来源。",
+        "无量纲选择器。",
+        "1：直接使用 input.cgyro；2：从 input.gacode 计算。工程的 Transfer_tool 半径输入和 HDT 运行使用 1。"
+      ]
+    },
+    "COLLISION_ION_MODEL": {
+      "label": "离子碰撞选项",
+      "group": "model",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否在支持的碰撞算符中保留离子碰撞。",
+        "0 包含离子碰撞，1 关闭离子碰撞。",
+        "与一般开关的 0/1 方向相反；主要用于算符对比。"
+      ]
+    },
+    "COLLISION_PRECISION_MODE": {
+      "label": "碰撞矩阵精度",
+      "group": "model",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0、1、32、64。",
+        "控制碰撞矩阵常数的浮点精度 / 内存占用。",
+        "数值精度选项。",
+        "0 或 64：完整 64 位；1：启发式降精度；32：32 位。可用实现取决于碰撞模型和版本。"
+      ]
+    },
+    "COLLISION_TEST_MODE": {
+      "label": "碰撞测试模式",
+      "group": "model",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "COLLISION_FIELD_MAX_L": {
+      "label": "碰撞场项最高阶数",
+      "group": "model",
+      "reference": -2,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "COLLISION_TEST_MAX_L": {
+      "label": "碰撞测试最高阶数",
+      "group": "model",
+      "reference": -2,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "ZF_TEST_MODE": {
+      "label": "带状流测试模式",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "AE_FLAG": {
+      "label": "绝热电子选项",
+      "group": "model",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "选择电子的响应模型。",
+        "0 动力学电子，1 绝热电子。",
+        "电磁计算需要动力学电子；绝热电子使用 *_AE 参数，不作为动力学电子计入 N_SPECIES。"
+      ]
+    },
+    "TEMP_AE": {
+      "label": "绝热电子温度",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DENS_AE": {
+      "label": "绝热电子密度",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "MASS_AE": {
+      "label": "绝热电子质量",
+      "group": "species",
+      "reference": 0.0002724486,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_AE": {
+      "label": "绝热电子温度梯度",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_AE": {
+      "label": "绝热电子密度梯度",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "LAMBDA_STAR": {
+      "label": "压力梯度参数",
+      "group": "model",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "GFLUX_PRINT_FLAG": {
+      "label": "输出全局通量",
+      "group": "output",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否输出全局径向通量剖面。",
+        "0 关闭，1 开启。",
+        "分辨率与 N_GLOBAL 有关；并不是开启全局动力学的开关。"
+      ]
+    },
+    "AMP0": {
+      "label": "零模初始幅度",
+      "group": "algorithm",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "非负实数。",
+        "初始化时 n=0 带状分量的振幅。",
+        "求解器扰动归一化。",
+        "与有限 n 扰动 AMP 分开设置。"
+      ]
+    },
+    "AMP": {
+      "label": "有限模初始幅度",
+      "group": "algorithm",
+      "reference": 0.1,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "非负实数。",
+        "初始化时有限环向模扰动的振幅。",
+        "求解器扰动归一化。",
+        "线性本征增长率原则上不依赖初始幅度；非线性初值过大可能改变初始瞬态。"
+      ]
+    },
+    "ROTATION_MODEL": {
+      "label": "旋转模型",
+      "group": "geometry",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "常用整数 1、2。",
+        "选择平衡旋转的近似阶次。",
+        "1：弱旋转；2：完整声速量级 Sugama 旋转。",
+        "新版源码另有 3–5 的离心项测试拆分，不作通用物理模型。简化碰撞模型 5 不支持 ROTATION_MODEL>1。"
+      ]
+    },
+    "TOROIDALS_PER_PROC": {
+      "label": "每进程环向模数",
+      "group": "algorithm",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "正整数，必须整除 N_TOROIDAL。",
+        "一个 MPI 进程处理的环向谐波数量。",
+        "并行分解参数。",
+        "受进程数和内存限制；不是修改物理环向分辨率。"
+      ]
+    },
+    "UDSYMMETRY_FLAG": {
+      "label": "上下对称选项",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否强制采用上下对称的几何约束。",
+        "0 不强制，1 强制。",
+        "几何不对称研究中需与实际平衡匹配；默认值在不同版本间可能不同。"
+      ]
+    },
+    "SHEAR_METHOD": {
+      "label": "剪切处理方式",
+      "group": "geometry",
+      "reference": 2,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "通常使用整数 2；源码另有 1 的测试方法。",
+        "选择非线性 E×B 剪切的数值处理。",
+        "1：离散移位测试；2：波数平流。",
+        "仅当 GAMMA_E 非零且计算为非线性时使用。"
+      ]
+    },
+    "GLOBAL_FLAG": {
+      "label": "全局剖面选项",
+      "group": "model",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "是否加入平衡剖面的全局径向变化。",
+        "0 关闭，1 开启。",
+        "与 N_GLOBAL 的输出分辨率不同。核对的新版源码将 1 标注为开发用途，需确认所用版本的支持情况。"
+      ]
+    },
+    "N_GLOBAL": {
+      "label": "全局输出谐波数",
+      "group": "output",
+      "reference": 4,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "正整数，如 4。",
+        "全局径向输出保留的谐波数，控制输出空间分辨率。",
+        "谐波数。",
+        "数值较大可保留更短的输出尺度；它不是开启全局剖面变化的开关，后者是 GLOBAL_FLAG。"
+      ]
+    },
+    "NU_GLOBAL": {
+      "label": "全局源项速率",
+      "group": "model",
+      "reference": 15.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "通常使用非负实数。",
+        "全局谱处理中的源项速率，控制背景保持 / 恢复的时间尺度。",
+        "频率以 c_s/a 归一化。",
+        "不是 NU_EE 碰撞频率；仅与使用相关源项的计算配置有关。"
+      ]
+    },
+    "THETA_PLOT": {
+      "label": "输出极向采样",
+      "group": "output",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "正整数，必须整除 N_THETA。",
+        "控制大数组输出使用的极向点数。",
+        "输出网格点数。",
+        "影响输出尺寸与采样，不改变求解时的 N_THETA。"
+      ]
+    },
+    "GPU_BIGMEM_FLAG": {
+      "label": "GPU 碰撞矩阵内存选项",
+      "group": "algorithm",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0、1 或大于 1。",
+        "控制 GPU 上碰撞矩阵的存储与卸载策略。",
+        "硬件 / 内存选项。",
+        "0：CPU 算符；1：GPU 大矩阵；>1：仅保留约 1/该值的矩阵以节省显存。只对支持的 GPU 碰撞实现生效。"
+      ]
+    },
+    "UPWIND_SINGLE_FLAG": {
+      "label": "迎风通信单精度",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "控制迎风项通信的浮点精度。",
+        "0：64 位；1：32 位。",
+        "数值精度优化开关，不是耗散强度。"
+      ]
+    },
+    "NL_SINGLE_FLAG": {
+      "label": "非线性项精度",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0、1、2。",
+        "控制非线性项计算和 MPI 通信使用的浮点精度。",
+        "0：64 位；1：混合精度；2：32 位。",
+        "降低内存和通信成本可能影响数值误差；不是开启非线性。"
+      ]
+    },
+    "EXCH_FLAG": {
+      "label": "交换项选项",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "RES_WEIGHT_POWER": {
+      "label": "分辨率权重指数",
+      "group": "algorithm",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SCALE_INDEX": {
+      "label": "缩放索引",
+      "group": "algorithm",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "SCALE_STREAM": {
+      "label": "平行流项倍率",
+      "group": "algorithm",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SCALE_TRAP": {
+      "label": "俘获项倍率",
+      "group": "algorithm",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SCALE_DRIFT": {
+      "label": "漂移项倍率",
+      "group": "algorithm",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "ZETA": {
+      "label": "方形度",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数。",
+        "磁面方形度参数，补充拉长比和三角形变的形状描述。",
+        "无量纲。",
+        "需使用支持该形状参数的几何模型。"
+      ]
+    },
+    "S_ZETA": {
+      "label": "方形度剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可正、零或负。",
+        "方形度的径向变化率 s_ζ=r dζ/dr。",
+        "无量纲。",
+        "与 ZETA 的数值分别设置。"
+      ]
+    },
+    "ZMAG": {
+      "label": "磁面中心高度",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可带正负号。",
+        "磁面中心的垂直位置 Z_0/a。",
+        "以 a 归一化。",
+        "不是毫米或米。"
+      ]
+    },
+    "DZMAG": {
+      "label": "磁面高度径向导数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": [
+        "有限实数，可带正负号。",
+        "磁面中心垂直位置的径向导数 dZ_0/dr。",
+        "无量纲。",
+        "与位置本身 ZMAG 不同。"
+      ]
+    },
+    "SHAPE_SIN3": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_SIN3": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_SIN4": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_SIN4": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_SIN5": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_SIN5": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_SIN6": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_SIN6": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_COS0": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_COS0": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_COS1": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_COS1": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_COS2": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_COS2": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_COS3": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_COS3": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_COS4": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_COS4": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_COS5": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_COS5": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_COS6": {
+      "label": "形状谐波系数",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SHAPE_S_COS6": {
+      "label": "形状谐波径向剪切",
+      "group": "geometry",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SBETA": {
+      "label": "径向 beta 系数",
+      "group": "model",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "QUASINEUTRAL_FLAG": {
+      "label": "准中性选项",
+      "group": "model",
+      "reference": 1,
+      "kind": "int",
+      "positive": false,
+      "help": [
+        "整数 0 或 1。",
+        "实验剖面输入时是否调整主离子密度以满足电荷准中性。",
+        "0 使用原始密度，1 校正。",
+        "原生开关仅对 PROFILE_MODEL=2 生效；工程本身的粒子密度闭合另行执行。"
+      ]
+    },
+    "LAMBDA_STAR_SCALE": {
+      "label": "压力梯度参数倍率",
+      "group": "model",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "GAMMA_E_SCALE": {
+      "label": "E×B 剪切倍率",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "GAMMA_P_SCALE": {
+      "label": "旋转剪切倍率",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "MACH_SCALE": {
+      "label": "马赫数倍率",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "ZF_SCALE": {
+      "label": "带状流倍率",
+      "group": "model",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SBETA_CONST_FLAG": {
+      "label": "径向 beta 系数选项",
+      "group": "model",
+      "reference": 0,
+      "kind": "int",
+      "positive": false,
+      "help": []
+    },
+    "SBETA_H": {
+      "label": "径向 beta 系数 H",
+      "group": "model",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_1": {
+      "label": "温度 · 粒子 1",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_2": {
+      "label": "温度 · 粒子 2",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_3": {
+      "label": "温度 · 粒子 3",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_4": {
+      "label": "温度 · 粒子 4",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_5": {
+      "label": "温度 · 粒子 5",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_6": {
+      "label": "温度 · 粒子 6",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_7": {
+      "label": "温度 · 粒子 7",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_8": {
+      "label": "温度 · 粒子 8",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_9": {
+      "label": "温度 · 粒子 9",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_10": {
+      "label": "温度 · 粒子 10",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "TEMP_11": {
+      "label": "温度 · 粒子 11",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_1": {
+      "label": "温度梯度 · 粒子 1",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_2": {
+      "label": "温度梯度 · 粒子 2",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_3": {
+      "label": "温度梯度 · 粒子 3",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_4": {
+      "label": "温度梯度 · 粒子 4",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_5": {
+      "label": "温度梯度 · 粒子 5",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_6": {
+      "label": "温度梯度 · 粒子 6",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_7": {
+      "label": "温度梯度 · 粒子 7",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_8": {
+      "label": "温度梯度 · 粒子 8",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_9": {
+      "label": "温度梯度 · 粒子 9",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_10": {
+      "label": "温度梯度 · 粒子 10",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_11": {
+      "label": "温度梯度 · 粒子 11",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_1": {
+      "label": "有效密度曲率 · 粒子 1",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_2": {
+      "label": "有效密度曲率 · 粒子 2",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_3": {
+      "label": "有效密度曲率 · 粒子 3",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_4": {
+      "label": "有效密度曲率 · 粒子 4",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_5": {
+      "label": "有效密度曲率 · 粒子 5",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_6": {
+      "label": "有效密度曲率 · 粒子 6",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_7": {
+      "label": "有效密度曲率 · 粒子 7",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_8": {
+      "label": "有效密度曲率 · 粒子 8",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_9": {
+      "label": "有效密度曲率 · 粒子 9",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_10": {
+      "label": "有效密度曲率 · 粒子 10",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNNDR_11": {
+      "label": "有效密度曲率 · 粒子 11",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_1": {
+      "label": "有效温度曲率 · 粒子 1",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_2": {
+      "label": "有效温度曲率 · 粒子 2",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_3": {
+      "label": "有效温度曲率 · 粒子 3",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_4": {
+      "label": "有效温度曲率 · 粒子 4",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_5": {
+      "label": "有效温度曲率 · 粒子 5",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_6": {
+      "label": "有效温度曲率 · 粒子 6",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_7": {
+      "label": "有效温度曲率 · 粒子 7",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_8": {
+      "label": "有效温度曲率 · 粒子 8",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_9": {
+      "label": "有效温度曲率 · 粒子 9",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_10": {
+      "label": "有效温度曲率 · 粒子 10",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "SDLNTDR_11": {
+      "label": "有效温度曲率 · 粒子 11",
+      "group": "species",
+      "reference": 0.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_1": {
+      "label": "密度梯度倍率 · 粒子 1",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_2": {
+      "label": "密度梯度倍率 · 粒子 2",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_3": {
+      "label": "密度梯度倍率 · 粒子 3",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_4": {
+      "label": "密度梯度倍率 · 粒子 4",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_5": {
+      "label": "密度梯度倍率 · 粒子 5",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_6": {
+      "label": "密度梯度倍率 · 粒子 6",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_7": {
+      "label": "密度梯度倍率 · 粒子 7",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_8": {
+      "label": "密度梯度倍率 · 粒子 8",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_9": {
+      "label": "密度梯度倍率 · 粒子 9",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_10": {
+      "label": "密度梯度倍率 · 粒子 10",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNNDR_SCALE_11": {
+      "label": "密度梯度倍率 · 粒子 11",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_1": {
+      "label": "温度梯度倍率 · 粒子 1",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_2": {
+      "label": "温度梯度倍率 · 粒子 2",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_3": {
+      "label": "温度梯度倍率 · 粒子 3",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_4": {
+      "label": "温度梯度倍率 · 粒子 4",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_5": {
+      "label": "温度梯度倍率 · 粒子 5",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_6": {
+      "label": "温度梯度倍率 · 粒子 6",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_7": {
+      "label": "温度梯度倍率 · 粒子 7",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_8": {
+      "label": "温度梯度倍率 · 粒子 8",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_9": {
+      "label": "温度梯度倍率 · 粒子 9",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_10": {
+      "label": "温度梯度倍率 · 粒子 10",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    },
+    "DLNTDR_SCALE_11": {
+      "label": "温度梯度倍率 · 粒子 11",
+      "group": "species",
+      "reference": 1.0,
+      "kind": "float",
+      "positive": false,
+      "help": []
+    }
+  }
+}

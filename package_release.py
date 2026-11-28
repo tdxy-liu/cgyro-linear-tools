@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='重构为提交、绘图、导出三个页面。统一 21 项线性诊断，不再按工具来源分区；按输出检查可用选项。增加图页选择、排序和 PDF/PNG/SVG/诊断数据打包导出，改进小窗口布局及 PDF 字体兼容。')
+              notes='参考 CGYRO_TGLF_scan 1.24.73 重做扫描参数：KY 列表/线性/对数范围，0–3 个独立参数轴、同轴联动、范围/原值倍数/沿用输入，可搜索的固定参数、组合预览及配置保存。启动和读取数据均不自动勾选绘图项。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)

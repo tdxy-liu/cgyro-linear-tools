@@ -18,3 +18,8 @@ https://github.com/tdxy-liu/cgyro-plot-tools/releases/tag/v0.2.42
 https://github.com/Liu-s-CGYRO-project/CGYRO_TGLF_scan/releases/tag/omfit/tdxy-liu/cgyro-tglf/1.24.73
 
 Research result files, cluster credentials, and user workspaces are not included.
+
+Scan value modes, parameter names, Chinese labels and help metadata reference
+CGYRO_TGLF_scan 1.24.73 at the author's request. The reference release ZIP SHA256
+is recorded in assets/scan_parameters_1.24.73.json. Scan execution and Tk controls
+are independently implemented here; no OMFIT runtime is required.

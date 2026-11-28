@@ -19,12 +19,12 @@ from core import (DATA, HERE, BASELINE, connection, save_connection, test_connec
                   replace_input, numeric, parse_input)
 from version import VERSION, APP_ID
 from workflow_ui import WorkflowUI
+from scan_ui import ScanUI
 
 STATUS = {'freq_stop': '频率停止', 'time_limit': '到时限', 'incomplete': '未完整结束',
           'unknown': '未知', 'prepared': '已生成', 'validated': '预检通过', 'submitted': '已提交'}
 MODES = {'本机 Slurm（Linux 桌面）': 'local', 'SSH 到计算服务器': 'ssh',
          '原 Windows 神马会话': 'shenma'}
-DIAG = {'仅频率': 'scalar', '频率 + 场历史（DMD）': 'field', '频率 + H + 场历史': 'velocity'}
 
 
 def open_file(path):
@@ -33,7 +33,7 @@ def open_file(path):
     else: subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-class Workbench(WorkflowUI, tk.Tk):
+class Workbench(ScanUI, WorkflowUI, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f'CGYRO Linear Workbench {VERSION} · H 速度空间诊断')
@@ -235,88 +235,6 @@ class Workbench(WorkflowUI, tk.Tk):
         ids = self.results.selection()
         if ids: self.text_dialog('算例来源与参数', self.rows[ids[0]])
 
-
-    def build_scan(self):
-        self.auxiliary={}
-        outer = ttk.Panedwindow(self.scan_tab, orient='horizontal'); outer.pack(fill='both', expand=True)
-        scroll=ScrollFrame(outer,width=365);left=scroll.body;right=ttk.Frame(outer);outer.add(scroll,weight=0);outer.add(right,weight=1)
-        split_size(outer,380,350,420)
-        form = ttk.LabelFrame(left, text='扫描参数'); form.pack(fill='x')
-        self.scan_vars = {}
-        fields = [('name','项目名称','JET_T_EM_grid'),('KY','KY','0.3'),('N_ENERGY','N_ENERGY','8, 9, 10, 11, 12'),('N_XI','N_XI','16, 24, 26, 28, 30, 32, 34, 36')]
-        for i,(key,label,value) in enumerate(fields):
-            ttk.Label(form,text=label).grid(row=i,column=0,sticky='w',pady=7)
-            self.scan_vars[key]=tk.StringVar(value=value); ttk.Entry(form,textvariable=self.scan_vars[key],width=22).grid(row=i,column=1,sticky='ew',padx=(12,0))
-        form.columnconfigure(1,weight=1)
-        ttk.Label(form,text='其他扫描轴（JSON）').grid(row=4,column=0,columnspan=2,sticky='w',pady=(12,4))
-        self.axes_extra=tk.Text(form,height=3,wrap='word',font=(self.family,10)); self.axes_extra.grid(row=5,column=0,columnspan=2,sticky='ew'); self.axes_extra.insert('1.0','{}')
-        ttk.Label(form,text='示例 {"SCALE_TRAP": [0, 0.5, 1]}\n各轴独立组合，N_XI 不受 2×N_ENERGY 限制。',style='Hint.TLabel').grid(row=6,column=0,columnspan=2,sticky='w',pady=8)
-        ttk.Label(form,text='诊断输出').grid(row=7,column=0,sticky='w'); self.diag=tk.StringVar(value='频率 + H + 场历史')
-        ttk.Combobox(form,textvariable=self.diag,state='readonly',values=list(DIAG),width=30).grid(row=7,column=1,sticky='ew',padx=(12,0))
-        resource=ttk.LabelFrame(left,text='Slurm 资源（每例 1 MPI）'); resource.pack(fill='x',pady=14)
-        self.resource_vars={}
-        for i,(key,label,value) in enumerate([('partition','分区',os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31')),('threads','OMP 线程','16'),('memory_gb','内存 / GB','80'),('hours','时限 / 小时','24'),('parallel','数组最大并发','8')]):
-            ttk.Label(resource,text=label).grid(row=i,column=0,sticky='w',pady=5); var=tk.StringVar(value=value); self.resource_vars[key]=var
-            ttk.Entry(resource,textvariable=var,width=22).grid(row=i,column=1,sticky='ew',padx=12)
-        resource.columnconfigure(1,weight=1)
-        toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,8))
-        self.button(toolbar,'读入 input.cgyro',self.load_input)
-        self.button(toolbar,'JET 电磁',lambda:self.preset('em'))
-        self.button(toolbar,'低 β 极限',lambda:self.preset('lowbeta'))
-        self.button(toolbar,'严格静电',lambda:self.preset('es'))
-        templates=FlowRow(right);templates.pack(fill='x')
-        from official import templates as template_paths
-        self.template_paths={p.parent.name:p for p in template_paths()};self.template=tk.StringVar(value='reg01')
-        ttk.Combobox(templates,textvariable=self.template,values=list(self.template_paths),state='readonly',width=13).pack(side='left',padx=(0,8))
-        self.button(templates,'加载 GACODE 模板',self.apply_template)
-        self.button(templates,'附加 input 文件',self.add_auxiliary)
-        self.aux_label=ttk.Label(right,text='附属输入：无',style='Hint.TLabel');self.aux_label.pack(anchor='w',pady=5)
-        ttk.Label(right,text='完整 input.cgyro · 可编辑',style='Hint.TLabel').pack(anchor='w',pady=5)
-        wrap=ttk.Frame(right);wrap.pack(fill='both',expand=True)
-        self.input_text=tk.Text(wrap,wrap='none',font=('Consolas' if os.name=='nt' else 'DejaVu Sans Mono',10),undo=True,padx=12,pady=10)
-        vs=ttk.Scrollbar(wrap,command=self.input_text.yview);self.input_text.configure(yscrollcommand=vs.set)
-        vs.pack(side='right',fill='y');self.input_text.pack(fill='both',expand=True);self.preset('em')
-
-    def preset(self, mode):
-        self.auxiliary={}
-        if hasattr(self,'aux_label'):self.aux_label.configure(text='附属输入：无')
-        text=BASELINE.read_text(encoding='utf-8')
-        if mode=='lowbeta':text=replace_input(text,{'BETAE_UNIT':.0001,'N_FIELD':3})
-        if mode=='es':text=replace_input(text,{'N_FIELD':1})
-        self.input_text.delete('1.0','end');self.input_text.insert('1.0',text)
-
-    def load_input(self):
-        path=filedialog.askopenfilename(parent=self,title='选择 input.cgyro',filetypes=[('CGYRO 输入','*cgyro*'),('所有文件','*')])
-        if path:self.set_input_path(Path(path))
-
-    def set_input_path(self,path):
-        text=path.read_text(encoding='utf-8');cfg=parse_input(text)
-        self.input_text.delete('1.0','end');self.input_text.insert('1.0',text)
-        for key in ('KY','N_ENERGY','N_XI'):
-            if key in cfg:self.scan_vars[key].set(str(cfg[key]))
-        self.auxiliary={p.name:str(p) for p in path.parent.glob('input.*') if p.is_file() and p.name not in ('input.cgyro','input.cgyro.gen')}
-        self.aux_label.configure(text='附属输入：'+(', '.join(self.auxiliary) or '无'))
-
-    def apply_template(self):
-        path=self.template_paths[self.template.get()];self.set_input_path(path);self.scan_vars['name'].set('CGYRO_'+path.parent.name)
-
-    def add_auxiliary(self):
-        for file in filedialog.askopenfilenames(parent=self,title='选择 input.gacode 等附属输入文件'):
-            p=Path(file);self.auxiliary[p.name]=str(p)
-        self.aux_label.configure(text='附属输入：'+(', '.join(self.auxiliary) or '无'))
-
-    def make_plan(self):
-        axes=json.loads(self.axes_extra.get('1.0','end').strip())
-        if not isinstance(axes,dict):raise ValueError('其他扫描轴必须为 JSON 对象。')
-        for key in ['KY','N_ENERGY','N_XI']:
-            if key in axes:raise ValueError(key+' 已在表单中配置，不要重复写入其他扫描轴。')
-            value=self.scan_vars[key].get().replace('，',',')
-            axes[key]=[numeric(v.strip()) for v in value.split(',') if v.strip()]
-        spec=dict(name=self.scan_vars['name'].get(),input=self.input_text.get('1.0','end'),axes=axes,diagnostics=DIAG[self.diag.get()],resources={k:v.get() for k,v in self.resource_vars.items()},auxiliary=dict(self.auxiliary))
-        def done(m):
-            self.show_submit_queue();self.jobs.selection_set(m['id']);self.jobs.see(m['id']);self.show_project()
-            self.status.set(f"已生成 {len(m['cases'])} 个独立算例；尚未提交")
-        self.run('校验参数并生成扫描清单',lambda:plan(spec),done)
 
     def build_jobs(self):
         bar=ttk.Frame(self.job_tab);bar.pack(fill='x',pady=(0,8))

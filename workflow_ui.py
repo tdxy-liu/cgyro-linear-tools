@@ -163,7 +163,7 @@ class WorkflowUI:
             if section!=group:
                 group=section
                 ttk.Label(choices.body,text=section,style='Section.TLabel').pack(anchor='w',pady=(16,4))
-            var=tk.BooleanVar(value=key in ('h_phase','h_amplitude'));self.plot_choices[key]=var
+            var=tk.BooleanVar(value=False);self.plot_choices[key]=var
             check=ttk.Checkbutton(choices.body,text=title,variable=var,state='disabled');check.pack(anchor='w',fill='x')
             check.bind('<Enter>',lambda e,k=key:self.option_hint(k));self.plot_checks[key]=check
         self.option_message=tk.StringVar(value='读取数据后显示可用选项。')
@@ -215,9 +215,6 @@ class WorkflowUI:
                 if h is not None:self.params['theta'].set(str(min(range(len(h['theta'])),key=lambda i:abs(h['theta'][i]))))
             self.source_hint.set(f"{len(paths)} 个线性算例  ·  首例 {int(cfg['N_ENERGY'])} × {int(cfg['N_XI'])}  ·  ky = {cfg['KY']:g}  ·  {ns} 个物种")
             self.option_message.set('可多选。灰色选项的缺失原因可悬停查看。')
-            if not any(v.get() for v in self.plot_choices.values()):
-                for key in ['h_phase','h_amplitude','frequency','freq']:
-                    if self.capabilities[key]['enabled']:self.plot_choices[key].set(True);break
             self.update_parameter_summary()
         self.run('检查线性算例与可用诊断',lambda:availability(paths),done)
 

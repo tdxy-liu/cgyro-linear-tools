@@ -138,11 +138,16 @@ def test_connection():
 
 def plan(spec):
     text = spec['input']; original = parse_input(text)
-    axes = spec.get('axes', {})
+    opts = spec.get('diagnostics','scalar')
+    resolved = None
+    if 'scan' in spec:
+        from scan_parameters import resolve, parser_defaults
+        resolved = resolve(original,parser_defaults(parser_path()),spec['scan'],opts)
+    axes = resolved['axes'] if resolved else dict(spec.get('axes', {}))
     for k, values in axes.items():
         if not KEY.fullmatch(k) or not isinstance(values,list) or not values: raise ValueError('扫描轴必须是非空数值列表')
         axes[k] = list(dict.fromkeys(numeric(x) for x in values))
-    count = math.prod(len(v) for v in axes.values())
+    count = resolved['count'] if resolved else math.prod(len(v) for v in axes.values())
     if count > 2000: raise ValueError('单项目最多 2000 个算例，请拆分扫描')
     resources = dict(partition=os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31'), threads=16, memory_gb=80, hours=24, parallel=8)
     resources.update(spec.get('resources',{}))
@@ -151,11 +156,10 @@ def plan(spec):
         if not 1 <= int(resources[k]) <= maximum or int(resources[k]) != float(resources[k]): raise ValueError('无效资源配置：'+k)
         resources[k] = int(resources[k])
     reserved={'H_PRINT_FLAG','FIELD_PRINT_FLAG','THETA_PLOT','HIPREC_FLAG'}
-    if reserved.intersection(axes):raise ValueError('诊断输出由界面选择统一设置，请勿同时把输出开关作为扫描轴')
+    if opts!='input' and reserved.intersection(axes):raise ValueError('诊断输出由界面选择统一设置，请勿同时把输出开关作为扫描轴')
     pid = uuid.uuid4().hex[:12]; folder = DATA/'projects'/pid; folder.mkdir(parents=True)
-    opts = spec.get('diagnostics','scalar')
-    if opts not in ('scalar','field','velocity'): raise ValueError('未知诊断类型')
-    modes = {'scalar':dict(H_PRINT_FLAG=0,FIELD_PRINT_FLAG=0,THETA_PLOT=1),
+    if opts not in ('input','scalar','field','velocity'): raise ValueError('未知诊断类型')
+    modes = {'input':{},'scalar':dict(H_PRINT_FLAG=0,FIELD_PRINT_FLAG=0,THETA_PLOT=1),
              'field':dict(H_PRINT_FLAG=0,FIELD_PRINT_FLAG=1,HIPREC_FLAG=1),
              'velocity':dict(H_PRINT_FLAG=1,FIELD_PRINT_FLAG=1,HIPREC_FLAG=1)}
     cases = []
@@ -167,9 +171,10 @@ def plan(spec):
             if not src.is_file() or src.stat().st_size>64*1024**2:raise ValueError('附属输入不存在或大于 64MiB：'+name)
             target=folder/'auxiliary'/name;target.parent.mkdir(exist_ok=True);target.write_bytes(src.read_bytes())
             auxiliary.append(dict(name=name,sha256=sha(target)))
-        for i, values in enumerate(itertools.product(*axes.values())):
-            changes = dict(zip(axes,values)); changes.update(modes[opts])
-            if opts != 'scalar': changes['THETA_PLOT'] = changes.get('N_THETA',original.get('N_THETA',24))
+        point_updates = resolved['points'] if resolved else [dict(zip(axes,v)) for v in itertools.product(*axes.values())]
+        for i, values in enumerate(point_updates):
+            changes = dict(values); changes.update(modes[opts])
+            if opts in ('field','velocity'): changes['THETA_PLOT'] = changes.get('N_THETA',original.get('N_THETA',24))
             inp = replace_input(text,changes)
             cid = f'case_{i:04d}'; case_dir=folder/cid; case_dir.mkdir()
             (case_dir/'input.cgyro').write_text(inp,encoding='utf-8',newline='\n')
@@ -181,6 +186,9 @@ def plan(spec):
                  remote_root=config['remote_base'].rstrip('/')+'/'+pid,
                  environment=config['environment'],slurm_bin=config['slurm_bin'],
                  status='prepared',auxiliary=auxiliary)
+        if resolved:
+            m['scan_definition']=resolved['definition'];m['scan_reference']=resolved['reference']
+            m['fixed_parameters']=resolved['fixed']
         dump(folder/'manifest.json',m)
         (folder/'submit.sbatch').write_text(sbatch(m),encoding='utf-8',newline='\n')
         (folder/'runner.py').write_bytes((HERE/'runner.py').read_bytes())
