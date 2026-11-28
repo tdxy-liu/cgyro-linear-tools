@@ -18,8 +18,10 @@ class ValueEditor(ttk.Frame):
         super().__init__(parent);self.app=app;self.name=name;self.ky=name=='KY';self.linked=[]
         self.modes=sp.KY_MODES if self.ky else sp.MODES
         self.mode=tk.StringVar(value='沿用输入')
-        self.values=tk.StringVar(value='0.3' if self.ky else '8')
-        self.start=tk.StringVar(value='0.1');self.end=tk.StringVar(value='0.7');self.count=tk.StringVar(value='7')
+        original=app.parameter_source()[1].get(name,1)
+        self.values=tk.StringVar(value=str(original))
+        self.start=tk.StringVar(value=str(original));self.end=tk.StringVar(value=str(original));self.count=tk.StringVar(value='1')
+        self.factor_start=tk.StringVar(value='1');self.factor_end=tk.StringVar(value='3');self.factor_count=tk.StringVar(value='3')
         head=ttk.Frame(self);head.pack(fill='x')
         if self.ky:ttk.Label(head,text='KY · 波数',style='Section.TLabel').pack(side='left')
         else:
@@ -35,6 +37,7 @@ class ValueEditor(ttk.Frame):
         self.name=name;self.selector.configure(text=name+'  ▾')
         original=self.app.parameter_source()[1].get(name,1)
         self.values.set(str(original));self.start.set(str(original));self.end.set(str(original));self.count.set('1')
+        self.factor_start.set('1');self.factor_end.set('3');self.factor_count.set('3')
         self.mode.set('沿用输入');self.render_values()
 
     def render_values(self):
@@ -50,21 +53,25 @@ class ValueEditor(ttk.Frame):
             ttk.Label(self.body,text='例：8, 10, 12 或 np.linspace(8, 12, 5)',style='Hint.TLabel',wraplength=290).pack(anchor='w',pady=4)
         elif mode=='original':ttk.Label(self.body,text='只取当前输入中的原值。',style='Hint.TLabel').pack(anchor='w')
         else:
-            for i,(label,var) in enumerate([('起点',self.start),('终点',self.end),('点数',self.count)]):
+            prefix='factor_' if mode=='factor' else ''
+            for i,(label,key) in enumerate([('起点','start'),('终点','end'),('点数','count')]):
+                var=getattr(self,prefix+key)
                 self.body.columnconfigure(i,weight=1)
                 ttk.Label(self.body,text=label,style='Hint.TLabel').grid(row=0,column=i,sticky='w')
                 ttk.Entry(self.body,textvariable=var,width=7).grid(row=1,column=i,sticky='ew',padx=(0,5))
             if mode=='factor':ttk.Label(self.body,text='生成倍数后，乘以当前输入的原值。',style='Hint.TLabel',wraplength=290).grid(row=2,column=0,columnspan=3,sticky='w',pady=4)
 
     def definition(self):
+        prefix='factor_' if self.modes[self.mode.get()]=='factor' else ''
         return dict(name=self.name,mode=self.modes[self.mode.get()],values=self.values.get(),
-                    start=self.start.get(),end=self.end.get(),count=self.count.get())
+                    **{key:getattr(self,prefix+key).get() for key in ('start','end','count')})
 
     def load(self,spec):
         if not self.ky:self.set_name(spec['name'])
         self.mode.set(next(k for k,v in self.modes.items() if v==spec.get('mode','original')))
         for key in ('values','start','end','count'):
-            if key in spec:getattr(self,key).set(str(spec[key]))
+            attr=('factor_'+key) if spec.get('mode')=='factor' and key!='values' else key
+            if key in spec:getattr(self,attr).set(str(spec[key]))
         self.render_values()
 
 

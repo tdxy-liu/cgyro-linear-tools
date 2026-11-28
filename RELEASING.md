@@ -9,10 +9,10 @@
 3. 在仓库根目录执行：
 
 ```bash
-python package_release.py --destination dist --release-url https://github.com/tdxy-liu/cgyro-linear-tools/releases/download/v0.3.1
+python package_release.py --destination dist --release-url https://github.com/tdxy-liu/cgyro-linear-tools/releases/download/v0.3.2
 ```
 
-4. 将对应提交标记为 `v0.3.1` 并发布 Release。上传以下四项，不要修改打包后的 ZIP：
+4. 将对应提交标记为 `v0.3.2` 并发布 Release。上传以下四项，不要修改打包后的 ZIP：
 
 - `CGYRO_Linear_Workbench_Linux.tar.gz`
 - `CGYRO_Linear_Workbench_Linux.zip`
