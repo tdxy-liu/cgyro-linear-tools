@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -34,6 +35,16 @@ class WorkbenchTests(unittest.TestCase):
     def test_invalid_scan_no_remote_side_effect(self):
         with patch.object(core,'DATA',self.folder):
             with self.assertRaises(ValueError):core.plan(dict(input=core.BASELINE.read_text(),axes={'N_XI':[17]}))
+
+    def test_site_partition_default_and_explicit_override(self):
+        with patch.object(core,'DATA',self.folder), patch.dict(os.environ,{'CGYRO_DEFAULT_PARTITION':'hfacnormal01'}):
+            p=core.plan(dict(input=core.BASELINE.read_text(),axes={'KY':[.3]}))
+            self.assertEqual(p['resources']['partition'],'hfacnormal01')
+            self.assertIn('#SBATCH --partition=hfacnormal01',core.sbatch(p))
+            p=core.plan(dict(input=core.BASELINE.read_text(),axes={'KY':[.3]},resources={'partition':'tyhcnormal'}))
+            self.assertEqual(p['resources']['partition'],'tyhcnormal')
+        with patch.object(core,'DATA',self.folder), patch.dict(os.environ,{'CGYRO_DEFAULT_PARTITION':'bad;echo injected'}):
+            with self.assertRaises(ValueError):core.plan(dict(input=core.BASELINE.read_text(),axes={'KY':[.3]}))
 
     def test_auxiliary_input_and_custom_reference(self):
         file=self.folder/'input.gacode';file.write_text('test equilibrium input')

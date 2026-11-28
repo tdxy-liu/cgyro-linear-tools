@@ -112,3 +112,10 @@ python3 -m unittest discover -s tests -v
 ```
 
 测试包含独立能量 / 俯仰角扫描、附属输入、物理参考分组、单 / 多物种重建、停止状态统计、已知双模态 DMD 和重复提交保护。`tests/smoke_existing.py` 与 `tests/smoke_official.py` 使用开发仓库内的真实数据检查原生读取、报告、官方图和源文件不变；独立包不含这些大型原始数据。`tests/smoke_gui.py` 需要可用桌面显示，检查六个界面和 PDF 预览。GUI 开发验证不会提交实际计算任务。
+# 站点安装入口
+
+集群桌面可通过 `bin/CGYRO-Linear-Tools.sh` 启动。站点启动器可设置
+`CGYRO_DEFAULT_PARTITION`，例如合肥 `hfacnormal01`、太原 `tyhcnormal`、
+新神马 `parallel31`；该值仅作为新项目的默认分区，提交前可在资源表单修改。
+Python 依赖应放在独立环境中；不要升级或替换其他 CGYRO / OMFIT 工具的环境。
+

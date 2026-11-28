@@ -144,7 +144,7 @@ def plan(spec):
         axes[k] = list(dict.fromkeys(numeric(x) for x in values))
     count = math.prod(len(v) for v in axes.values())
     if count > 2000: raise ValueError('单项目最多 2000 个算例，请拆分扫描')
-    resources = dict(partition='parallel31', threads=16, memory_gb=80, hours=24, parallel=8)
+    resources = dict(partition=os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31'), threads=16, memory_gb=80, hours=24, parallel=8)
     resources.update(spec.get('resources',{}))
     if not re.fullmatch(r'[A-Za-z0-9_-]+', resources['partition']): raise ValueError('无效分区名')
     for k, maximum in [('threads',128),('memory_gb',1024),('hours',168),('parallel',128)]:
@@ -203,7 +203,11 @@ def sbatch(m):
 #SBATCH --output=%A_%a.out
 #SBATCH --error=%A_%a.err
 set -eo pipefail
-if ! type module >/dev/null 2>&1; then source /etc/profile.d/add_modulefiles.sh; fi
+if ! type module >/dev/null 2>&1; then
+    for init in /etc/profile.d/add_modulefiles.sh /etc/profile.d/modules.sh /usr/share/Modules/init/bash; do
+        if [[ -f "$init" ]]; then source "$init"; break; fi
+    done
+fi
 source {shlex.quote(m['environment'])}
 ulimit -s unlimited
 export OMP_NUM_THREADS=${{SLURM_CPUS_PER_TASK:?}}

@@ -340,7 +340,7 @@ class Workbench(tk.Tk):
         ttk.Combobox(form,textvariable=self.diag,state='readonly',values=list(DIAG),width=30).grid(row=7,column=1,sticky='ew',padx=(12,0))
         resource=ttk.LabelFrame(left,text='Slurm 资源（每例 1 MPI）'); resource.pack(fill='x',pady=14)
         self.resource_vars={}
-        for i,(key,label,value) in enumerate([('partition','分区','parallel31'),('threads','OMP 线程','16'),('memory_gb','内存 / GB','80'),('hours','时限 / 小时','24'),('parallel','数组最大并发','8')]):
+        for i,(key,label,value) in enumerate([('partition','分区',os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31')),('threads','OMP 线程','16'),('memory_gb','内存 / GB','80'),('hours','时限 / 小时','24'),('parallel','数组最大并发','8')]):
             ttk.Label(resource,text=label).grid(row=i,column=0,sticky='w',pady=5); var=tk.StringVar(value=value); self.resource_vars[key]=var
             ttk.Entry(resource,textvariable=var,width=22).grid(row=i,column=1,sticky='ew',padx=12)
         resource.columnconfigure(1,weight=1)
