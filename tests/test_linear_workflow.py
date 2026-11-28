@@ -80,6 +80,8 @@ class LinearWorkflowTests(unittest.TestCase):
             self.assertEqual(result['pages'],2)
             self.assertTrue(any(p.endswith('_dmd.npz') for p in result['data_files']))
             self.assertFalse(result['warnings'])
+            child=Path(result['data_files'][0]).parent/'report.json'
+            self.assertEqual(json.loads(child.read_text(encoding='utf-8'))['embedded_in'],result['id'])
         finally:case.tearDown()
 
 

@@ -104,7 +104,7 @@ def generate(sources, keys, options):
     if disabled: raise ValueError('所选数据缺少这些诊断：' + '、'.join(disabled))
     import fitz
     rid = uuid.uuid4().hex[:12]; out = DATA/'reports'/rid; out.mkdir(parents=True)
-    book = fitz.open(); toc=[]; warnings=[]; data_files=[]
+    book = fitz.open(); toc=[]; warnings=[]; data_files=[]; embedded=[]
     def append(path, title):
         with fitz.open(path) as doc:
             if not len(doc): return
@@ -123,6 +123,7 @@ def generate(sources, keys, options):
         from plots import report
         result=report(rows, dict(options, kinds=report_keys,separate_grid_error=True))
         append(result['path'], '算例对比'); warnings.extend(result['warnings'])
+        embedded.append(Path(result['path']).parent/'report.json')
         data_files.extend(str(p) for p in Path(result['path']).parent.iterdir() if p.suffix in ('.csv','.npz'))
     slices=[k[2:] for k in keys if ITEMS[k][3]=='slice']
     for index,d in enumerate(info):
@@ -147,7 +148,8 @@ def generate(sources, keys, options):
             opts.update(spec=int(options.get('species',0)),itime=int(options.get('frame',-1)))
             result=execute(d['source'],eligible,opts)
             warnings.extend(result['warnings']); folder=Path(result['output'])
-            if (folder/'report.pdf').exists(): append(folder/'report.pdf',label)
+            if (folder/'report.pdf').exists():
+                append(folder/'report.pdf',label);embedded.append(folder/'report.json')
             data_files.extend(str(folder/f) for f in result.get('exports',[]) if (folder/f).suffix in ('.csv','.npz'))
     if not len(book): book.close(); raise ValueError('未生成图像：\n'+'\n'.join(warnings))
     book.set_toc(toc);book.set_metadata({'title':'CGYRO 线性诊断','author':'CGYRO Linear Tools'})
@@ -155,6 +157,10 @@ def generate(sources, keys, options):
     manifest=dict(id=rid,pages=pages,case_count=len(info),title=' · '.join(ITEMS[k][1] for k in keys),
                   options=options,diagnostics=keys,warnings=warnings,sources=[d['source'] for d in info],data_files=data_files,kind='linear')
     dump(out/'report.json',manifest)
+    # Keep intermediate diagnostics for provenance/data, but show their merged
+    # parent once in the export library instead of duplicating every page.
+    for path in embedded:
+        child=json.loads(path.read_text(encoding='utf-8'));child['embedded_in']=rid;dump(path,child)
     return dict(manifest,path=str(out/'report.pdf'))
 
 

@@ -352,6 +352,10 @@ class WorkflowUI:
         files=sorted((DATA/'reports').glob('*/report.pdf'),key=lambda p:p.stat().st_mtime,reverse=True)+[Path(p) for p in self.added_pdfs]
         for file in files:
             try:
+                metadata=file.parent/'report.json'
+                if metadata.exists():
+                    parent=read(metadata).get('embedded_in')
+                    if parent and (DATA/'reports'/parent/'report.pdf').exists():continue
                 with fitz.open(file) as doc:
                     titles={r[2]-1:r[1] for r in doc.get_toc()}
                     for page in range(len(doc)):
