@@ -1,0 +1,2 @@
+# Only needed for the upstream cgyrodmd automatic mode-search utility.
+pydmd>=1.0

@@ -1,0 +1,30 @@
+# 发布与在线更新
+
+独立发布仓库：`tdxy-liu/cgyro-linear-tools`。应用 ID 为 `org.cgyro.linear-workbench`。
+
+自动测试工作流示例保存在 `ci/test-workflow.yml`。首版发布凭据不含 workflow 权限，尚未启用远程 CI；有权限的维护者可将它放到 `.github/workflows/test.yml`。发布前的本地 Linux / Windows 测试记录见 VALIDATION.md。
+
+1. 同时更新 `version.py`、`release.json` 和 `CHANGELOG.md`。
+2. 执行单元测试及 Linux GUI 测试。科学数据集不放入仓库；有真实数据时另跑 smoke_h_gui.py / smoke_existing.py。
+3. 在仓库根目录执行：
+
+```bash
+python package_release.py --destination dist --release-url https://github.com/tdxy-liu/cgyro-linear-tools/releases/download/v0.2.0
+```
+
+4. 将对应提交标记为 `v0.2.0` 并发布 Release。上传以下四项，不要修改打包后的 ZIP：
+
+- `CGYRO_Linear_Workbench_Linux.tar.gz`
+- `CGYRO_Linear_Workbench_Linux.zip`
+- `linear-update.json`
+- `SHA256SUMS`
+
+5. 在旧版客户端点击“在线更新 → 检查更新”，核对版本、说明与包哈希；下载校验后点击启用，重启确认。不要用 GitHub 自动生成的 Source code ZIP 替代发布 ZIP。
+
+没有 `--release-url` 时仅生成 `linear-update.template.json`，其中 OWNER/REPOSITORY 是占位符，不可直接发布使用。
+
+用户更新安装在 `CGYRO_WORKBENCH_HOME/updates/versions/<版本>-<哈希>`。`active.json` 保存当前版本和前一版本。启动器一直从原安装启动，使用原 Python 环境，依据该指针加载更新。旧文件不被覆盖，原环境不被 pip 自动改写；需要更高依赖的更新会明确失败，保留当前版本。SHA256 校验保证传输一致性，不是独立发布者签名；发布者信任来自用户选择的 HTTPS 发布源。
+
+回退：在在线更新页点击“回退上一版”，下次启动生效。更新程序无法进入界面时运行 `bash start_linux.sh --original`，从原始安装进入回退页。更新进程异常退出时，原始启动器也会自动返回原始安装。
+
+仅支持稳定语义版本 `major.minor.patch`，通过 GitHub latest Release 查询，不自动安装预发布版。未配置私有仓库凭据；当前发布通道使用公开仓库。网络使用系统 HTTPS_PROXY / NO_PROXY，证书验证保持开启。

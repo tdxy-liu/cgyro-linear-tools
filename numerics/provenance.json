@@ -1,0 +1,56 @@
+[
+  {
+    "source": "analysis\\JET_T_scan_figures_20261118\\all_ky_barycentric_native_domain\\plot_velocity.py",
+    "sha256": "2bb89906265d3d02a63053390ac8f36b020098d8729f1342d9ccc426b5788f45",
+    "functions": [
+      "Snapshot",
+      "cardinal",
+      "log10_amplitude",
+      "log_amplitude_scale",
+      "set_log_amplitude_ticks",
+      "reconstruct_group",
+      "draw_panel"
+    ]
+  },
+  {
+    "source": "analysis\\JET_T_scan_figures_20261118\\all_ky_barycentric_native_domain\\plot_electron_phase_atlas.py",
+    "sha256": "0785c9300268bf73094c188cee3853a44e5957dc4a1b45ee29cb39ade86c1062",
+    "functions": [
+      "positive_quadrature"
+    ]
+  },
+  {
+    "source": "analysis\\JET_T_scan_figures_20261118\\all_ky_barycentric_native_domain\\plot_final_electron_response.py",
+    "sha256": "cedd9c9d34f801784d0259525d9845bcda5c8979def946aa66cb5c85351266a1",
+    "functions": [
+      "ElectronPanel",
+      "snapshot_panel"
+    ]
+  },
+  {
+    "source": "analysis\\JET_T_scan_figures_20261118\\ky03_em8_electron_growth_events\\plot_events.py",
+    "sha256": "780c98b5babea243293339acd8d715f8de368edb42e277005559442ebcd1109d",
+    "functions": [
+      "add_phase_lines"
+    ]
+  },
+  {
+    "adaptation": "Dynamic species count and selected contour species; generic velocity-axis ticks. Interpolation formulas and contour algorithm unchanged.",
+    "replacements": {
+      "speed, pitch = group[0].speed, group[0].pitch": "speed, pitch = group[0].speed, group[0].pitch\n    ns = len(group[0].response)\n    if any(len(case.response) != ns for case in group):\n        raise ValueError(\"Species counts differ within interpolation group\")",
+      "range(len(SPECIES))": "range(ns)",
+      "z[complex_species::len(SPECIES)]": "z[complex_species::ns]",
+      "images[2*j:2*j+2].reshape(2, len(vertical), nx)": "images[ns*j:ns*j+ns].reshape(ns, len(vertical), nx)",
+      "checks[2*j+species]": "checks[ns*j+species]",
+      "node_check[2*j+species]": "node_check[ns*j+species]",
+      "species=SPECIES[species]": "species=species",
+      "def snapshot_panel(case, cutoff, pixels):": "def snapshot_panel(case, cutoff, pixels, species=ELECTRON):",
+      "complex_species=ELECTRON)\n    field = case.response[ELECTRON]": "complex_species=species)\n    field = case.response[species]",
+      "    ax.set_xticks([-2, -1, 0, 1, 2] if cutoff == 8 else [-4, -2, 0, 2, 4])\n    ax.set_yticks([0, 1, 2] if cutoff == 8 else [0, 2, 4])": "    if cutoff in (8,16):\n        ax.set_xticks([-2, -1, 0, 1, 2] if cutoff == 8 else [-4, -2, 0, 2, 4])\n        ax.set_yticks([0, 1, 2] if cutoff == 8 else [0, 2, 4])\n    else:\n        from matplotlib.ticker import MaxNLocator\n        ax.xaxis.set_major_locator(MaxNLocator(5));ax.yaxis.set_major_locator(MaxNLocator(3))"
+    }
+  },
+  {
+    "source": "analysis\\dmd_validation_20261027\\modal_core.py",
+    "sha256": "26c06baf42f644ffd21d364479ea7e5e02792f52b452c49f2bf50c49eb783c3e"
+  }
+]

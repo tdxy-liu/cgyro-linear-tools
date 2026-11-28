@@ -1,0 +1,271 @@
+"""Persistent linear scan plans, native result inventory and Shenma transport."""
+from __future__ import annotations
+import base64
+import hashlib
+import importlib.util
+import io
+import itertools
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import uuid
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+DATA = Path(os.environ.get('CGYRO_WORKBENCH_HOME', str(REPO/'outputs/cgyro_linear' if os.name=='nt' else Path.home()/'CGYRO_Linear_Workbench'))).expanduser().resolve()
+BASELINE = HERE/'assets/JET_T_EM_input.cgyro'
+PARSER = HERE/'assets/parser/cgyro_parse.py'
+KEY = re.compile(r'^[A-Z][A-Z0-9_]*$')
+NUMBER = re.compile(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eEdD][+-]?\d+)?$')
+
+def dump(path, value):
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + '.tmp')
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
+    temp.replace(path)
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+def module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    obj = importlib.util.module_from_spec(spec); sys.modules[name] = obj
+    spec.loader.exec_module(obj)
+    return obj
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+def parse_input(text):
+    result = {}
+    for line in text.splitlines():
+        code = line.split('#', 1)[0].strip()
+        if not code: continue
+        if '=' not in code: raise ValueError('输入行缺少 =：' + code)
+        key, value = (s.strip() for s in code.split('=', 1))
+        if not KEY.fullmatch(key) or not NUMBER.fullmatch(value):
+            raise ValueError('只支持数值型 CGYRO 输入：' + code)
+        if key in result: raise ValueError('输入参数重复：' + key)
+        result[key] = numeric(value)
+    return result
+
+def numeric(value):
+    val = float(str(value).replace('D','e').replace('d','e'))
+    if not math.isfinite(val): raise ValueError('参数必须是有限数值')
+    return int(val) if val.is_integer() else val
+
+def gen_config(path):
+    return {k: numeric(v) for v,k in (s.split() for s in Path(path).read_text().splitlines() if s.strip())}
+
+def replace_input(text, updates):
+    parse_input(text)
+    for key, value in updates.items():
+        if not KEY.fullmatch(key): raise ValueError('无效参数名：' + key)
+        value = numeric(value)
+        pattern = rf'(?m)^(\s*{key}\s*=)[^#\r\n]*'
+        if re.search(pattern, text): text = re.sub(pattern, lambda m:f'{m[1]}{value} ', text)
+        else: text += f'\n{key}={value}\n'
+    return text.strip() + '\n'
+
+def validate(cfg):
+    for key in ('N_ENERGY','N_XI','N_THETA','N_RADIAL','N_TOROIDAL','N_SPECIES','N_FIELD','THETA_PLOT','PRINT_STEP'):
+        if cfg.get(key,0) < 1 or int(cfg[key]) != cfg[key]: raise ValueError(key+' 必须为正整数')
+    if cfg.get('NONLINEAR_FLAG') != 0 or cfg['N_TOROIDAL'] != 1:
+        raise ValueError('当前工具支持单 ky 线性算例：NONLINEAR_FLAG=0, N_TOROIDAL=1')
+    if cfg['N_XI'] % 2: raise ValueError('N_XI 必须为偶数；它与 N_ENERGY 独立')
+    if cfg['N_THETA'] % cfg['THETA_PLOT']: raise ValueError('THETA_PLOT 必须整除 N_THETA')
+    for k in ('KY','MAX_TIME','DELTA_T','E_MAX'):
+        if cfg[k] <= 0: raise ValueError(k+' 必须大于零')
+
+def parse_native(folder):
+    parser = parser_path()
+    env = dict(os.environ, PYTHONPATH=str(parser.parent)+os.pathsep+str(HERE/'assets/parser'), PYTHONIOENCODING='utf-8')
+    p = subprocess.run([sys.executable, str(parser)], cwd=folder, env=env, capture_output=True, text=True, timeout=30)
+    if p.returncode: raise ValueError(p.stdout + p.stderr)
+    cfg = gen_config(Path(folder)/'input.cgyro.gen'); validate(cfg)
+    return cfg
+
+def connection():
+    defaults=dict(mode='local' if os.name!='nt' else 'shenma',ssh_host='shenma',ssh_port=22,
+        remote_base='/data/share/jinyue_liu/CGYRO/linear_workbench',
+        environment='/public/home/jinyue_liu/bin/My_Gacode_intel2023b_fullt_fullkx_compress.sh',
+        parser=str(PARSER),slurm_bin='/opt/gridview/slurm/bin',gacode_tools=str(HERE/'vendor/gacode'))
+    if (DATA/'connection.json').exists():defaults.update(read(DATA/'connection.json'))
+    return defaults
+
+def save_connection(values):
+    if values.get('mode') not in ('local','ssh','shenma'):raise ValueError('连接类型必须为 local / ssh / shenma')
+    if not re.fullmatch(r'[A-Za-z0-9_.@-]+',values.get('ssh_host','')) or values.get('ssh_host','').startswith('-'):raise ValueError('SSH 主机名或别名无效')
+    values['ssh_port']=int(values['ssh_port'])
+    if not 1<=values['ssh_port']<=65535:raise ValueError('SSH 端口无效')
+    for k in ('remote_base','environment','slurm_bin'):
+        v=values[k]
+        if not v.startswith('/') or '..' in v.split('/') or '\n' in v:raise ValueError(k+' 必须是规范的 Linux 绝对路径')
+    if not Path(values['parser']).is_file():raise ValueError('本地 cgyro_parse.py 不存在')
+    if values.get('gacode_tools') and not (Path(values['gacode_tools'])/'f2py/pygacode/cgyro/data.py').is_file():raise ValueError('GACODE 工具根目录无效')
+    dump(DATA/'connection.json',values)
+
+def parser_path():
+    return Path(connection()['parser']).expanduser()
+
+def execute_task(config,task,timeout=600):
+    if config['mode']=='shenma':
+        path=REPO/'analysis/jet96482_fast_fuel_nonlinear_20261119/remote_task.py'
+        if not path.exists():raise ValueError('旧 Windows 连接适配器不可用；Linux 桌面请选择本机 Slurm 或 SSH')
+        return module(path,'workbench_remote').execute('shenma',task.encode('utf-8'),timeout=timeout)
+    if config['mode']=='local':
+        cmd=[sys.executable,'-B','-']
+    else:
+        host=config['ssh_host']
+        if not re.fullmatch(r'[A-Za-z0-9_.@-]+',host) or host.startswith('-'):raise ValueError('SSH 主机名无效')
+        cmd=['ssh','-p',str(int(config['ssh_port'])),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
+             '-o','ConnectTimeout=15',host,'python3 -B -']
+    p=subprocess.run(cmd,input=task.encode('utf-8'),capture_output=True,timeout=timeout)
+    if p.returncode:raise RuntimeError(p.stderr.decode(errors='replace')+p.stdout.decode(errors='replace'))
+    return p.stdout
+
+def test_connection():
+    cfg=connection()
+    script='import json,os,shutil,socket\nfrom pathlib import Path\n'
+    script+='print(json.dumps(dict(host=socket.gethostname(),python=__import__("sys").version.split()[0],environment_exists=Path('+repr(cfg['environment'])+').is_file(),slurm_exists=Path('+repr(cfg['slurm_bin']+'/sbatch')+').is_file())))'
+    return json.loads(execute_task(cfg,script,timeout=45))
+
+def plan(spec):
+    text = spec['input']; original = parse_input(text)
+    axes = spec.get('axes', {})
+    for k, values in axes.items():
+        if not KEY.fullmatch(k) or not isinstance(values,list) or not values: raise ValueError('扫描轴必须是非空数值列表')
+        axes[k] = list(dict.fromkeys(numeric(x) for x in values))
+    count = math.prod(len(v) for v in axes.values())
+    if count > 2000: raise ValueError('单项目最多 2000 个算例，请拆分扫描')
+    resources = dict(partition='parallel31', threads=16, memory_gb=80, hours=24, parallel=8)
+    resources.update(spec.get('resources',{}))
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', resources['partition']): raise ValueError('无效分区名')
+    for k, maximum in [('threads',128),('memory_gb',1024),('hours',168),('parallel',128)]:
+        if not 1 <= int(resources[k]) <= maximum or int(resources[k]) != float(resources[k]): raise ValueError('无效资源配置：'+k)
+        resources[k] = int(resources[k])
+    reserved={'H_PRINT_FLAG','FIELD_PRINT_FLAG','THETA_PLOT','HIPREC_FLAG'}
+    if reserved.intersection(axes):raise ValueError('诊断输出由界面选择统一设置，请勿同时把输出开关作为扫描轴')
+    pid = uuid.uuid4().hex[:12]; folder = DATA/'projects'/pid; folder.mkdir(parents=True)
+    opts = spec.get('diagnostics','scalar')
+    if opts not in ('scalar','field','velocity'): raise ValueError('未知诊断类型')
+    modes = {'scalar':dict(H_PRINT_FLAG=0,FIELD_PRINT_FLAG=0,THETA_PLOT=1),
+             'field':dict(H_PRINT_FLAG=0,FIELD_PRINT_FLAG=1,HIPREC_FLAG=1),
+             'velocity':dict(H_PRINT_FLAG=1,FIELD_PRINT_FLAG=1,HIPREC_FLAG=1)}
+    cases = []
+    try:
+        auxiliary=[]
+        for name,source in spec.get('auxiliary',{}).items():
+            if not re.fullmatch(r'input\.[A-Za-z0-9_.-]+',name) or name in ('input.cgyro','input.cgyro.gen'):raise ValueError('无效的附属输入文件名：'+name)
+            src=Path(source)
+            if not src.is_file() or src.stat().st_size>64*1024**2:raise ValueError('附属输入不存在或大于 64MiB：'+name)
+            target=folder/'auxiliary'/name;target.parent.mkdir(exist_ok=True);target.write_bytes(src.read_bytes())
+            auxiliary.append(dict(name=name,sha256=sha(target)))
+        for i, values in enumerate(itertools.product(*axes.values())):
+            changes = dict(zip(axes,values)); changes.update(modes[opts])
+            if opts != 'scalar': changes['THETA_PLOT'] = changes.get('N_THETA',original.get('N_THETA',24))
+            inp = replace_input(text,changes)
+            cid = f'case_{i:04d}'; case_dir=folder/cid; case_dir.mkdir()
+            (case_dir/'input.cgyro').write_text(inp,encoding='utf-8',newline='\n')
+            cfg = parse_native(case_dir)
+            cases.append(dict(id=cid, index=i, config=cfg, updates=changes,input_sha256=sha(case_dir/'input.cgyro')))
+        config=connection()
+        m = dict(id=pid,name=str(spec.get('name','线性扫描'))[:100],cases=cases,axes=axes,
+                 resources=resources,diagnostics=opts,parser_sha256=sha(parser_path()),connection=config,
+                 remote_root=config['remote_base'].rstrip('/')+'/'+pid,
+                 environment=config['environment'],slurm_bin=config['slurm_bin'],
+                 status='prepared',auxiliary=auxiliary)
+        dump(folder/'manifest.json',m)
+        (folder/'submit.sbatch').write_text(sbatch(m),encoding='utf-8',newline='\n')
+        (folder/'runner.py').write_bytes((HERE/'runner.py').read_bytes())
+        return m
+    except Exception as e:
+        dump(folder/'plan_error.json',{'error':str(e)})
+        raise
+
+def sbatch(m):
+    r=m['resources']
+    return f'''#!/usr/bin/env bash
+#SBATCH --job-name=CGYRO-{m['id']}
+#SBATCH --partition={r['partition']}
+#SBATCH --array=0-{len(m['cases'])-1}%{r['parallel']}
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task={r['threads']}
+#SBATCH --mem={r['memory_gb']}G
+#SBATCH --time={r['hours']}:00:00
+#SBATCH --output=%A_%a.out
+#SBATCH --error=%A_%a.err
+set -eo pipefail
+if ! type module >/dev/null 2>&1; then source /etc/profile.d/add_modulefiles.sh; fi
+source {shlex.quote(m['environment'])}
+ulimit -s unlimited
+export OMP_NUM_THREADS=${{SLURM_CPUS_PER_TASK:?}}
+export OMP_DYNAMIC=FALSE OMP_STACKSIZE=512M MKL_NUM_THREADS=1
+export I_MPI_PIN=1 I_MPI_PIN_DOMAIN=omp I_MPI_PIN_RESPECT_CPUSET=on
+export PATH={shlex.quote(m.get('slurm_bin','/opt/gridview/slurm/bin'))}:"$PATH"
+unset I_MPI_HYDRA_BOOTSTRAP_EXEC I_MPI_HYDRA_BOOTSTRAP_EXEC_EXTRA_ARGS
+export I_MPI_HYDRA_BOOTSTRAP=fork
+python3 -B "${{SLURM_SUBMIT_DIR:?}}/runner.py"
+'''
+
+def project(pid):
+    if not re.fullmatch(r'[a-f0-9]{12}',pid): raise ValueError('无效项目 ID')
+    return DATA/'projects'/pid
+
+def remote(pid, action, diagnostics=False):
+    folder=project(pid); m=read(folder/'manifest.json')
+    payload=dict(root=m['remote_root'],action=action,manifest=m,diagnostics=diagnostics)
+    if action=='preflight':
+        files={}
+        for name in ['manifest.json','submit.sbatch','runner.py']+[c['id']+'/input.cgyro' for c in m['cases']]+['auxiliary/'+a['name'] for a in m.get('auxiliary',[])]:
+            files[name]=base64.b64encode((folder/name).read_bytes()).decode()
+        payload['files']=files
+    task='PAYLOAD='+repr(payload)+'\n'+(HERE/'remote_agent.py').read_text(encoding='utf-8')
+    data=execute_task(m.get('connection',connection()),task,timeout=600)
+    if action=='download':
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            dest=folder/'downloads'/uuid.uuid4().hex[:12]; dest.mkdir(parents=True)
+            for name in z.namelist():
+                p=(dest/name).resolve()
+                if not p.is_relative_to(dest.resolve()): raise ValueError('下载压缩包含非法路径')
+                p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(z.read(name))
+        result=import_results(str(dest))
+        if (dest/'download_audit.json').exists():result['download_audit']=read(dest/'download_audit.json')
+        return result
+    result=json.loads(data)
+    dump(folder/(action+'.json'),result)
+    if action=='preflight': m['status']='validated'
+    if action=='submit': m['status']='submitted'; m['job_id']=result['job_id']
+    dump(folder/'manifest.json',m)
+    return result
+
+def inventory():
+    f=DATA/'inventory.json'; return read(f) if f.exists() else []
+
+def import_results(source):
+    from diagnostics import load_result, summarize
+    source=Path(source).expanduser().resolve()
+    if not source.exists(): raise ValueError('目录或文件不存在')
+    paths=[source] if source.is_file() else sorted(source.rglob('out.cgyro.freq'))+[p for p in sorted(source.rglob('bin.cgyro.freq')) if not (p.parent/'out.cgyro.freq').exists()]+sorted(source.rglob('*.npz'))
+    entries={x['id']:x for x in inventory()}; added=[]; errors=[]
+    for p in paths:
+        try:
+            result=load_result(p,load_velocity=False); row=summarize(result)
+            row['id']=hashlib.sha256(str(p).encode()).hexdigest()[:16]
+            row['source']=str(p); entries[row['id']]=row; added.append(row)
+        except Exception as e: errors.append(dict(file=str(p),reason=str(e)))
+    dump(DATA/'inventory.json',list(entries.values()))
+    return dict(imported=len(added),skipped=errors,rows=added)
+
+def selected(ids):
+    byid={r['id']:r for r in inventory()}
+    if not ids: raise ValueError('请先选择算例')
+    if any(i not in byid for i in ids): raise ValueError('算例已不存在，请刷新')
+    return [byid[i] for i in ids]

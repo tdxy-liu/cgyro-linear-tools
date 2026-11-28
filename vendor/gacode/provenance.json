@@ -1,0 +1,298 @@
+[
+  {
+    "file": "cgyro/bin/cgyro",
+    "sha256": "5e7806635f0eff638cb2a22c3e40703fe373eeb05e8574786dd647b6fedf528b"
+  },
+  {
+    "file": "cgyro/bin/cgyrodb",
+    "sha256": "dfa236d2b0223bc0a68bcfdfdc6b837941e8c7ab19ce02e67b95d3a2aa790d88"
+  },
+  {
+    "file": "cgyro/bin/cgyrodmd",
+    "sha256": "fb336d5fb9a0a2a9063f6c67692ef1c5cba7c8a3ed6c7182f6860ffcc0dc2566"
+  },
+  {
+    "file": "cgyro/bin/cgyrosort",
+    "sha256": "9db82847afb6af6ed1d76f41288c594f80484f493681523bbb8d87a1c5119a5a"
+  },
+  {
+    "file": "cgyro/bin/cgyro_converge",
+    "sha256": "51e3f04e0ca4161793bd1c0c6e9230701fd41775f5c69bb5ca16d5dc8bdcaea2"
+  },
+  {
+    "file": "cgyro/bin/cgyro_json",
+    "sha256": "61bcd3260e5b0ea6527c85e2ccf5b693276120f364bba774edd64cbab9262277"
+  },
+  {
+    "file": "cgyro/bin/cgyro_mpi_grid.py",
+    "sha256": "da32b34127af2c9e1a188a692959395b84382915a85b6f7bf53ec99ad120e6ab"
+  },
+  {
+    "file": "cgyro/bin/cgyro_parse.py",
+    "sha256": "b18469f306fcca343e39a367525775c65046bf0838b1c9d0798867cfe96ad0d4"
+  },
+  {
+    "file": "cgyro/bin/cgyro_plot",
+    "sha256": "8bc1e3a4d4b57acf1d01995c8d1e415b55f3188401bbdbb9a25c7ac587e356a8"
+  },
+  {
+    "file": "cgyro/bin/input.json",
+    "sha256": "4e61666d55398103cde3727d121102e29e9caba4321657e26853e7868e7edc50"
+  },
+  {
+    "file": "cgyro/bin/libcgyrorestart.py",
+    "sha256": "22e07ca1fca98a34090f84866f5cac2409a9fcdc7501fa105f230360af2eda74"
+  },
+  {
+    "file": "cgyro/bin/README_omp.txt",
+    "sha256": "e57633d3701f13d3ea9593e9d1c72ca72f058363c198511d0b3d4cd79b9bc690"
+  },
+  {
+    "file": "cgyro/bin/restart_add_dims.py",
+    "sha256": "f270e9ea53bbdf5c68454af309f83d0db8b7c73f58ad947fc365a3db6a0819f9"
+  },
+  {
+    "file": "cgyro/bin/restart_add_species.py",
+    "sha256": "bc038e3033ad7e64eede4022740b534c12cf909f9c05e53b6afbeec709e79016"
+  },
+  {
+    "file": "cgyro/bin/restart_info.py",
+    "sha256": "19533551bd6ed589d2af4edd55a36364d293b13ded9aa8194b3ba526f0cff11e"
+  },
+  {
+    "file": "f2py/pygacode/gacodefuncs.py",
+    "sha256": "ad8345dbe67f7e05006dd7d53b9d17ddb655286c5ee9b4faae54a52134951041"
+  },
+  {
+    "file": "f2py/pygacode/gacodeinput.py",
+    "sha256": "e0fcc4ae1e64fd3fbb6a419f6789db2b91b6e25d257caa12aec03e2a746df112"
+  },
+  {
+    "file": "f2py/pygacode/__init__.py",
+    "sha256": "ffb42e8fcac597200d1cc0427ba75470df5dc1fee288ba6d03eb6f6ba8e36443"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/conv_gs2.py",
+    "sha256": "fb0a7578f20c8e3780e316087ca9f45a6181734a64225361df0b673556b7cdcc"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/data.py",
+    "sha256": "8a1dc13f8a4b8712e10a30ef0baf6254096067dabc00ab49f16754e4c7c30c48"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/data_distill.py",
+    "sha256": "bdc711f2714298a9ee4bed62cbd032851a27e23019d9328aa6e426f3daa614e0"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/data_dump.py",
+    "sha256": "e32ace028843abad7c487693f548e6455135a32d10c03fb0aeafbb8938bd4d84"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/data_plot.py",
+    "sha256": "5d93fd80152dae3f7fd72b5811f7bf410b11be2f966e275e9f58a74da52dbe80"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/data_plot_single.py",
+    "sha256": "ae3a285a01a648f6246981959c56818b3bc8a93b4dffef75ab220f0fd6574cf5"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/data_template.py",
+    "sha256": "a195c28c20b44e8f3a7f529678379f1890511f23e5e79e1e28b3464184ea9535"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/plot_fluct.py",
+    "sha256": "5d8b303dd3a518407f4405c6464a49fd94c1f0ae2c0bafc2af2764fa78f641f1"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/plot_rt.py",
+    "sha256": "ec979bcf0969687fe817555bb221d4bd302f2aad18a2091833695b0828e3a440"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/plot_template.py",
+    "sha256": "f84f9e7b1314c5525d0bf0a5e729330d0cc9c2d403c6280664c146ba82399ad7"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/vis_mesh.py",
+    "sha256": "c6ca1da7e83df3e620b653b0cb98a8c398b44503bafb5b8aca34c8bfdc147f4a"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/vis_supertorus.py",
+    "sha256": "30f38f2c604913cbed9ee017b83583d843718fb9baaa8fee7dedf672f63ef087"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/vis_torcut.py",
+    "sha256": "e4507604f77745f3ab6286a82c473b07f5c2d7c3973f3e75f349998dc65ebf8b"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/vis_wheel.py",
+    "sha256": "6e3b8363aabb3cca9aa436036bd52efb3448754373b1bd67ec2c91068cf2fd0a"
+  },
+  {
+    "file": "f2py/pygacode/cgyro/__init__.py",
+    "sha256": "996f809f3007d34ff23a95c7fbe1422e91f3724f05f9821ac7fd3e58a5574371"
+  },
+  {
+    "file": "cgyro/tools/input/nl00/input.cgyro",
+    "sha256": "75092fea009f4ae21d09d95a1fed2a0ed7047b1f37e00cdce073dbdb4a59ca30"
+  },
+  {
+    "file": "cgyro/tools/input/nl01/input.cgyro",
+    "sha256": "ed9f4ae4217bcc85feadc31cdce7367385f13fe130986900641d61f3cbb70deb"
+  },
+  {
+    "file": "cgyro/tools/input/nl02/input.cgyro",
+    "sha256": "0053997a8a42ba795da6d0c7937dc47b331c6059198569c1fe4a9156c7c2c770"
+  },
+  {
+    "file": "cgyro/tools/input/nl03/input.cgyro",
+    "sha256": "7d19ae1d3d9d4e5566997893d70d8bf8cfcb0ea6ec91c658d8ef270e4504f5c3"
+  },
+  {
+    "file": "cgyro/tools/input/nl03s/input.cgyro",
+    "sha256": "27ae4b02d8599f3f044778253329eb345cce546ad55e81c3aaec96667389683d"
+  },
+  {
+    "file": "cgyro/tools/input/nl04/input.cgyro",
+    "sha256": "22823c9dba9fc013a07bd3f61830ff719a80feb6670068493cf3cfa1ec5304bc"
+  },
+  {
+    "file": "cgyro/tools/input/nl05/input.cgyro",
+    "sha256": "cae635201f40952ea6716540a25e8ac4c2379f6542afd8988f1d8324a4d59320"
+  },
+  {
+    "file": "cgyro/tools/input/profile_data/input.gacode",
+    "sha256": "467b5e9de44df885e3d12a9b8dc29d4e463bacc01527cdf3ef61fe2c2e3e9bde"
+  },
+  {
+    "file": "cgyro/tools/input/reg01/input.cgyro",
+    "sha256": "7d723b5512157536299205a6e7d27619ddd41ef88a991a9092fac864b2b02d62"
+  },
+  {
+    "file": "cgyro/tools/input/reg02/input.cgyro",
+    "sha256": "68015d46b6ff9ee95c7ce48de13737d157e1a2456e24813f9b59616e8311ee76"
+  },
+  {
+    "file": "cgyro/tools/input/reg03/input.cgyro",
+    "sha256": "adcad7e7086d9fe7bb8614edc64b81495298b303eee5c42058dc911c60cfcd39"
+  },
+  {
+    "file": "cgyro/tools/input/reg04/input.cgyro",
+    "sha256": "f69bcae089026276ae34735e67113c414d4b2b50ea346b766011510a03ac18ba"
+  },
+  {
+    "file": "cgyro/tools/input/reg04/input.gacode",
+    "sha256": "467b5e9de44df885e3d12a9b8dc29d4e463bacc01527cdf3ef61fe2c2e3e9bde"
+  },
+  {
+    "file": "cgyro/tools/input/reg04/input.gacode.geo",
+    "sha256": "5f226963a200101d68405453bb0c4391627cab7ed10ba5c1b8f5b7a3d5d9ac7c"
+  },
+  {
+    "file": "cgyro/tools/input/reg05/input.cgyro",
+    "sha256": "ef1ae1d9e4ad8357aa67207cc1c5ace3528d6ea42cac26d73ac1db8370bd3c63"
+  },
+  {
+    "file": "cgyro/tools/input/reg06/input.cgyro",
+    "sha256": "56033c2df593099160366e150a08df7ee6f1f0cc5eb4c6c7e46c705bd54a81fb"
+  },
+  {
+    "file": "cgyro/tools/input/reg07/input.cgyro",
+    "sha256": "2ca2242f7a1c6428af8418ccfa1bb59d48727385f7eb50ac1bbaf0fd84dd6e92"
+  },
+  {
+    "file": "cgyro/tools/input/reg08/input.cgyro",
+    "sha256": "6d89867145278ba57d1162a8993a418a4ef4b3d371ea0e76881d671d25026859"
+  },
+  {
+    "file": "cgyro/tools/input/reg09/input.cgyro",
+    "sha256": "0bc7e244263dc59f77f4c15afbd6b62f9a0f3a0f5899e0790561099684fc6108"
+  },
+  {
+    "file": "cgyro/tools/input/reg10/input.cgyro",
+    "sha256": "6f24dba3d7754b987628d8955ed54fdd67d051a50f244add84447ab26ee627c3"
+  },
+  {
+    "file": "cgyro/tools/input/reg11/input.cgyro",
+    "sha256": "704993a8a3245eca94ed6679b3a1be42ed3cbfdb0468a1e8fcfa5f23ecf5cd56"
+  },
+  {
+    "file": "cgyro/tools/input/reg12/input.cgyro",
+    "sha256": "52aabd8fb0b6bc77989b48ad8532d965e30fc2929915b73d51b9675795ca2206"
+  },
+  {
+    "file": "cgyro/tools/input/reg13/input.cgyro",
+    "sha256": "f1c77f01c274d7753fc3cf2c81983e0cf76042b842ecb2f56223f4f01d4e3791"
+  },
+  {
+    "file": "cgyro/tools/input/reg13/input.gacode",
+    "sha256": "467b5e9de44df885e3d12a9b8dc29d4e463bacc01527cdf3ef61fe2c2e3e9bde"
+  },
+  {
+    "file": "cgyro/tools/input/reg14/input.cgyro",
+    "sha256": "754b9478c523c9e458904ecf738e993b428f235de6ddfd1052eb302db77213b5"
+  },
+  {
+    "file": "cgyro/tools/input/reg14/input.gacode",
+    "sha256": "467b5e9de44df885e3d12a9b8dc29d4e463bacc01527cdf3ef61fe2c2e3e9bde"
+  },
+  {
+    "file": "cgyro/tools/input/reg15/input.cgyro",
+    "sha256": "b474757468c88850765ede05156244e6099dca034e1bf5895fcd9bcf92d81715"
+  },
+  {
+    "file": "cgyro/tools/input/reg16/input.cgyro",
+    "sha256": "fc18a666cf05657e153b684901065908ceda987464ebbdf321fe886afbc44993"
+  },
+  {
+    "file": "cgyro/tools/input/reg17/input.cgyro",
+    "sha256": "2d63e360f614a436b34c375144ceb0fa3725959178acf0cb6b7168187e24b278"
+  },
+  {
+    "file": "cgyro/tools/input/reg18/input.cgyro",
+    "sha256": "c17f175b3fe962297e42d64862d20459b730c6886dc434f55491913f33e60ea5"
+  },
+  {
+    "file": "cgyro/tools/input/reg19/input.cgyro",
+    "sha256": "911dea56fa246e11d6385a7809f6c926e399cb3cc4983b52c661f66e4f949f8e"
+  },
+  {
+    "file": "cgyro/tools/input/reg20/input.cgyro",
+    "sha256": "47f868ea1bc228a8644a98af65d925e336730d7d04ac2b3a806eace7c5817c61"
+  },
+  {
+    "file": "cgyro/tools/input/reg21/input.cgyro",
+    "sha256": "c64044bfbd7dd86bc754da11b8c28e8fc50cf84cde65ff9c6eeb3c1b3c75da9d"
+  },
+  {
+    "file": "cgyro/tools/input/reg22/input.cgyro",
+    "sha256": "e636995300681828c190d9345c43965f89a9eca22d5664ed70986a6c4c9a2839"
+  },
+  {
+    "file": "cgyro/tools/input/sh01/input.cgyro",
+    "sha256": "f9bf1a55b40f463fd0c934c59e1f50e8389f5c64e8acb3ff3d3409522b2c7213"
+  },
+  {
+    "file": "cgyro/tools/input/sh02/input.cgyro",
+    "sha256": "97546fdfebbbc6fd3d3dcaa4a81cc18867fa33d538a568c88199e68e438a38f2"
+  },
+  {
+    "file": "cgyro/tools/input/sh03/input.cgyro",
+    "sha256": "7082d950599b3929b7bebf82e7c7be1fec2c9dc9a0a55fc8ce986278a32e8981"
+  },
+  {
+    "file": "cgyro/tools/input/sh04/input.cgyro",
+    "sha256": "6a5b90e675db302c223644c59aaabd8f7ca69ebc30b17f25122c16eaff7c6466"
+  },
+  {
+    "file": "cgyro/tools/input/stda/input.cgyro",
+    "sha256": "7e3b99e168f758d2e51e8da3ccf21342f66d3aae4fa3c688d508f88aa4546f9f"
+  },
+  {
+    "file": "cgyro/tools/input/stdk/input.cgyro",
+    "sha256": "0383203f7cc19b7c03e3b22b978e89ee2cc5b509892f06ed0c4e67a50bbc8480"
+  },
+  {
+    "file": "LICENSE",
+    "sha256": "2bec9a47ef108e11b7a90b23c197aa7b6af5f70df51f5fe14896e9cd0446e750"
+  }
+]
