@@ -29,28 +29,8 @@ def main():
         fm.fontManager.addfont(font_path)
         import plots
         plots.plt.rcParams['font.sans-serif']=['Noto Sans CJK JP','DejaVu Sans']
-    from desktop import Workbench
-    app=Workbench();app.update()
-    try:
-        for tab in app.tabs.tabs():app.tabs.select(tab);app.update()
-        app.tabs.select(app.h_tab);h=app.h_explorer
-        h.prepared=prepared;h.display_options=dict(view='all',phase_lines=True,signed_scale='symlog')
-        h.show(hview.figure(prepared,**h.display_options));app.update()
-        assert h.canvas.get_tk_widget().winfo_width()>400
-        h.fig.savefig(DATA/'H_four_panel.pdf',dpi=180);h.fig.savefig(DATA/'H_four_panel.png',dpi=130)
-        h.source.set(str(source));h.frame.set('0');h.theta.set(str(ith));h.species.set('1')
-        workspace=app.workspace_record();dump(DATA/'workspace.json',workspace)
-        h.source.set('');app.restore_workspace(workspace)
-        assert h.source.get()==str(source) and h.frame.get()=='0' and h.info is None
-        app.geometry('1120x760');app.update()
-        assert h.preview.winfo_width()>500
-        # Programmatic geometry checks: action buttons remain inside the root.
-        for child in app.h_tab.winfo_children():
-            assert child.winfo_rooty()+child.winfo_height()<=app.winfo_rooty()+app.winfo_height()+3
-        result=dict(native_slice_max_error=float(np.max(abs(d['response'][0]-expected))),
-                    native_h=hreader.public_info(info),tabs=[app.tabs.tab(t,'text') for t in app.tabs.tabs()],
-                    h_canvas=True,workspace_without_H_read=True,minimum_size=[1120,760],cache_bytes=hreader.CACHE.bytes)
-        dump(DATA/'H_gui_passed.json',result);print(json.dumps(result,ensure_ascii=False))
-    finally:app.close()
+    from audit_workflow import main as audit
+    sys.argv=[sys.argv[0],'--fixture',str(DATA/'cached_slice.npz'),'--output',str(DATA/'workflow-gui-qa'),'--screenshots']
+    audit()
 
 if __name__=='__main__':main()

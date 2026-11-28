@@ -62,9 +62,11 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
     from matplotlib.lines import Line2D
     from velocity import draw_panel,add_phase_lines,PHASE_CMAP,PHASE_NORM,log10_amplitude
     d=prepared['data'];panel=prepared['panel'];c=d['cfg'];meta=panel.case.meta
-    modes=['phase','amplitude'] if view=='phase_amplitude' else ['real','imag'] if view=='real_imag' else ['phase','amplitude','real','imag']
-    fig=Figure(figsize=(12,8 if len(modes)==4 else 5.5),dpi=100)
-    axes=fig.subplots(2 if len(modes)==4 else 1,2).ravel();fig.subplots_adjust(left=.08,right=.94,top=.78,bottom=.20,wspace=.36,hspace=.85)
+    modes=list(view) if isinstance(view,(list,tuple)) else ['phase','amplitude'] if view=='phase_amplitude' else ['real','imag'] if view=='real_imag' else ['phase','amplitude','real','imag']
+    if not modes or not set(modes)<={'phase','amplitude','real','imag'}:raise ValueError('未知 H 响应分量')
+    fig=Figure(figsize=(12 if len(modes)>1 else 8,8 if len(modes)>2 else 5.5),dpi=100)
+    axes=np.asarray(fig.subplots(2 if len(modes)>2 else 1,2 if len(modes)>1 else 1)).ravel();fig.subplots_adjust(left=.08,right=.94,top=.78,bottom=.20,wspace=.36,hspace=.85)
+    for unused in axes[len(modes):]:unused.set_visible(False)
     s=prepared['species'];species_name='电子' if c.get(f'Z_{s+1}',1)<0 else f'离子 {s+1}'
     fig.suptitle(species_name+r'  $R_s=H_{s,code}/\phi_{ref}$',x=.08,ha='left',y=.97,fontsize=16)
     fig.text(.08,.85,f"ky={c['KY']:g}   {int(c['N_ENERGY'])} × {int(c['N_XI'])}   E_MAX={c['E_MAX']:g}   t={meta['t_end']:g}   θ={meta['theta']:.6g} rad   x=0",fontsize=10)
@@ -90,7 +92,7 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
     handles+=[Line2D([],[],c='#ce2684',ls='--',label='原几何俘获–通行边界')]
     fig.legend(handles=handles,loc='lower left',bbox_to_anchor=(.07,.045),ncol=3,frameon=False,fontsize=9)
     note='先重建复响应再取幅角/幅值；白点为原节点。'
-    if view in ('all','real_imag'):note+=' 实虚部共用对称色标；'+('symlog 线性阈值=最大绝对值的 1%。' if signed_scale=='symlog' else '线性色标。')
+    if set(modes)&{'real','imag'}:note+=' 实虚部共用对称色标；'+('symlog 线性阈值=最大绝对值的 1%。' if signed_scale=='symlog' else '线性色标。')
     fig.text(.08,.02,note,fontsize=8)
     return fig
 

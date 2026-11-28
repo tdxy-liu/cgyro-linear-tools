@@ -12,9 +12,10 @@ def main():
             app.tabs.select(tab);app.update()
         pdf=next((DATA/'reports').glob('*/report.pdf'),None)
         if pdf:
-            app.tabs.select(app.pdf_tab);app.show_pdf(pdf);app.update();app.render_pdf();app.update()
-            assert app.preview_image.width()>100
-        print(json.dumps(dict(tabs=[app.tabs.tab(t,'text') for t in app.tabs.tabs()],font=app.family,official_plots=len(app.official_plots.get_children()),templates=len(app.template_paths),pdf_preview=bool(pdf)),ensure_ascii=False))
+            app.tabs.select(app.export_page);app.export_preview.open(pdf);app.update();app.export_preview.render();app.update()
+            assert app.export_preview.image.width()>100
+        assert len(app.tabs.tabs())==3
+        print(json.dumps(dict(tabs=[app.tabs.tab(t,'text') for t in app.tabs.tabs()],font=app.family,linear_diagnostics=len(app.plot_choices),templates=len(app.template_paths),pdf_preview=bool(pdf)),ensure_ascii=False))
     finally:app.close()
 
 if __name__=='__main__':main()

@@ -110,7 +110,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual((self.p/'updates/active.json').read_bytes(),before)
 
     def test_https_release_feed_and_stream_download(self):
-        p,m=self.package();payload=p.read_bytes()
+        p,m=self.package('99.0.1');payload=p.read_bytes()
         with patch.object(updates,'get_json',side_effect=[{'assets':[{'name':'linear-update.json','browser_download_url':'https://example.org/feed.json'}]},m]):
             info=updates.check({'repository':'tdxy-liu/cgyro-linear-tools'});self.assertTrue(info['available'])
         class Response(io.BytesIO):

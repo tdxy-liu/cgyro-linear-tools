@@ -18,6 +18,7 @@ from core import (DATA, HERE, BASELINE, connection, save_connection, test_connec
                   inventory, import_results, selected, plan, read, project, remote,
                   replace_input, numeric, parse_input)
 from version import VERSION, APP_ID
+from workflow_ui import WorkflowUI
 
 STATUS = {'freq_stop': '频率停止', 'time_limit': '到时限', 'incomplete': '未完整结束',
           'unknown': '未知', 'prepared': '已生成', 'validated': '预检通过', 'submitted': '已提交'}
@@ -32,7 +33,7 @@ def open_file(path):
     else: subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-class Workbench(tk.Tk):
+class Workbench(WorkflowUI, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f'CGYRO Linear Workbench {VERSION} · H 速度空间诊断')
@@ -46,7 +47,6 @@ class Workbench(tk.Tk):
         self.family = family
         for name in ['TkDefaultFont', 'TkTextFont', 'TkFixedFont', 'TkMenuFont', 'TkHeadingFont', 'TkTooltipFont', 'TkCaptionFont', 'TkSmallCaptionFont', 'TkIconFont']:
             font.nametofont(name,root=self).configure(family=family, size=10)
-        self.option_add('*Font','TkDefaultFont')
         style = ttk.Style(self); style.theme_use('clam')
         style.configure('.', font=(family, 10), background='#eef3f5', foreground='#183541')
         style.configure('TButton', padding=(12, 7))
@@ -63,27 +63,7 @@ class Workbench(tk.Tk):
         self._render_after = None
         self.history=[]
         self.build_menu()
-        head = ttk.Frame(self, padding=(20, 10)); head.pack(fill='x')
-        ttk.Label(head, text='CGYRO  /  H 速度空间与线性诊断', style='Title.TLabel').pack(side='left')
-        self.runtime = ttk.Label(head, style='Hint.TLabel'); self.runtime.pack(side='right')
-        self.tabs = ttk.Notebook(self); self.tabs.pack(fill='both', expand=True, padx=18)
-        self.h_tab = self.new_tab('H 浏览器')
-        self.result_tab = self.new_tab('对比与报告')
-        self.scan_tab = self.new_tab('建立扫描')
-        self.job_tab = self.new_tab('作业管理')
-        self.pdf_tab = self.new_tab('报告预览')
-        self.official_tab = self.new_tab('官方工具')
-        self.env_tab = self.new_tab('运行环境',scroll=True)
-        self.update_tab = self.new_tab('在线更新',scroll=True)
-        from hview import HExplorer
-        self.h_explorer=HExplorer(self,self.h_tab)
-        self.build_results(); self.build_scan(); self.build_jobs(); self.build_reports(); self.build_official(); self.build_environment()
-        self.build_updates()
-        bottom = ttk.Frame(self, padding=(20, 10)); bottom.pack(side='bottom',before=self.tabs,fill='x')
-        self.status = tk.StringVar(value='就绪 · H 按切片读取；扫描、官方工具和 PDF 在相应页面')
-        ttk.Label(bottom, textvariable=self.status).pack(side='left')
-        self.progress = ttk.Progressbar(bottom, mode='indeterminate', length=170); self.progress.pack(side='right')
-        self.refresh_results(); self.refresh_projects(); self.refresh_reports()
+        self.build_workflow()
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.after(100, self.poll)
 
@@ -107,31 +87,17 @@ class Workbench(tk.Tk):
             'CGYRO plot tools：非线性绘图。此处借鉴其桌面交互、工作区与更新流程，保留独立应用身份及发布通道。'))
         bar.add_cascade(label='帮助',menu=help_menu);self.configure(menu=bar)
 
-    def workspace_record(self):
-        return dict(app_id=APP_ID,schema=1,h=self.h_explorer.workspace(),selected_results=list(self.results.selection()),
-                    result_filter=self.query.get(),report={k:v.get() for k,v in self.kinds.items()})
 
     def save_workspace(self):
         from core import dump
         p=filedialog.asksaveasfilename(parent=self,defaultextension='.json',initialfile='CGYRO_H_workspace.json',filetypes=[('工作区','*.json')])
         if p:dump(p,self.workspace_record());self.status.set('工作区已保存；只保存路径和选项')
 
-    def restore_workspace(self,record):
-        if record.get('app_id')!=APP_ID or record.get('schema')!=1:raise ValueError('不是本工具支持的工作区')
-        self.h_explorer.restore(record.get('h',{}));self.query.set(record.get('result_filter',''))
-        self.results.selection_set([k for k in record.get('selected_results',[]) if self.results.exists(k)])
-        for k,v in record.get('report',{}).items():
-            if k in self.kinds:self.kinds[k].set(v)
-        self.tabs.select(self.h_tab);self.status.set('已恢复工作区；尚未读取 H 数据')
 
     def load_workspace(self):
         p=filedialog.askopenfilename(parent=self,filetypes=[('工作区','*.json')])
         if p:self.restore_workspace(read(p))
 
-    def open_result_h(self):
-        ids=self.results.selection()
-        if len(ids)!=1:raise ValueError('请选择一个算例打开 H；多个算例请生成对比报告')
-        self.h_explorer.source.set(self.rows[ids[0]]['source']);self.tabs.select(self.h_tab);self.h_explorer.inspect()
 
     def build_updates(self):
         import updates
@@ -195,7 +161,7 @@ class Workbench(tk.Tk):
         if manifest:self.run('校验离线更新包',lambda:updates.stage(archive,read(manifest),self.update_progress),self.staged_update)
 
     def button(self, parent, text, command, accent=False):
-        b = ttk.Button(parent, text=text, command=lambda: self.guard(command), style='Accent.TButton' if accent else 'TButton')
+        b = ttk.Button(parent, text=text, width=0, command=lambda: self.guard(command), style='Accent.TButton' if accent else 'TButton')
         b.pack(side='left', padx=(0, 8), pady=3); return b
 
     def guard(self, fn):
@@ -245,48 +211,6 @@ class Workbench(tk.Tk):
         wrap.rowconfigure(0, weight=1); wrap.columnconfigure(0, weight=1)
         return table
 
-    def build_results(self):
-        top = FlowRow(self.result_tab); top.pack(fill='x', pady=(0, 10))
-        self.button(top, '导入算例目录', lambda: self.import_source(True), True)
-        self.button(top, '导入响应 NPZ', lambda: self.import_source(False))
-        self.button(top, '刷新', self.refresh_results)
-        self.button(top, '打开 H', self.open_result_h)
-        self.button(top, '全选可见', lambda: self.results.selection_set(self.results.get_children()))
-        self.button(top, '清空选择', lambda: self.results.selection_remove(self.results.selection()))
-        self.button(top, '移出列表', self.remove_results)
-        self.query = tk.StringVar(); ttk.Entry(top, textvariable=self.query, width=26).pack(side='right', padx=5)
-        ttk.Label(top, text='筛选').pack(side='right'); self.query.trace_add('write', lambda *_: self.refresh_results())
-        self.results = self.table(self.result_tab,
-            ['label','grid','ky','beta','nu','trap','gamma','omega','time','state','data'],
-            [240,85,65,95,95,65,100,100,65,95,100],
-            ['算例','NE × Nξ','ky','βe','νee','Trap','γ','ωr','末时刻','停止条件','诊断数据'])
-        self.results.bind('<Double-1>', lambda _: self.guard(self.show_result))
-        self.results.bind('<<TreeviewSelect>>', lambda _: self.update_count())
-        self.count = tk.StringVar(); ttk.Label(self.result_tab, textvariable=self.count, style='Hint.TLabel').pack(anchor='w', pady=7)
-        controls = ttk.LabelFrame(self.result_tab, text='报告内容'); controls.pack(side='bottom',before=self.results.master,fill='x', pady=(2, 6))
-        row = FlowRow(controls); row.pack(fill='x')
-        self.kinds = {}
-        for key, label, default in [('frequency','实频 / 增长率 / 网格误差',True),('time','未收敛时间演化',True),('velocity','离子幅值 + 电子幅角 / 幅值',True),('dmd','未收敛 DMD',False)]:
-            self.kinds[key] = tk.BooleanVar(value=default)
-            ttk.Checkbutton(row, text=label, variable=self.kinds[key]).pack(side='left', padx=(0, 16), pady=5)
-        row = FlowRow(controls); row.pack(fill='x', pady=6)
-        self.axis = tk.StringVar(value='KY'); ttk.Label(row, text='扫描横轴').pack(side='left')
-        ttk.Combobox(row, textvariable=self.axis, values=['KY','N_ENERGY','N_XI','NU_EE','SCALE_TRAP','BETAE_UNIT','E_MAX','Q','S','RMIN','DLNTDR_1','DLNNDR_1','N_THETA','N_RADIAL'], width=15).pack(side='left', padx=(8, 18))
-        self.start = self.inline_entry(row, '时间起点', '20', 7)
-        self.rank = self.inline_entry(row, 'DMD 秩', '2', 5)
-        self.train = self.inline_entry(row, '训练比例', '0.75', 6)
-        self.button(row, '生成并预览 PDF', self.make_report, True)
-        row2=FlowRow(controls);row2.pack(fill='x',pady=4)
-        self.ref_ne=self.inline_entry(row2,'参考 NE','24',5);self.ref_nxi=self.inline_entry(row2,'参考 Nξ','48',5)
-        self.ion=self.inline_entry(row2,'离子索引（从 0）','0',4)
-        ttk.Label(row2,text='电子按电荷符号识别；无动理学电子时只画离子幅值。',style='Hint.TLabel').pack(side='left')
-        ttk.Label(controls, text='频率停止取末帧；到时限取末 20 次均值及范围。参考网格仅匹配同物理设置的已收敛算例。双击查看来源和参数。', style='Hint.TLabel').pack(anchor='w', pady=(3, 0))
-
-    def inline_entry(self, parent, label, value, width=10):
-        if isinstance(parent,FlowRow):
-            group=ttk.Frame(parent);group.pack(side='left');parent=group
-        ttk.Label(parent, text=label).pack(side='left', padx=(0, 7))
-        var = tk.StringVar(value=value); ttk.Entry(parent, textvariable=var, width=width).pack(side='left', padx=(0, 18)); return var
 
     def import_source(self, directory):
         source = filedialog.askdirectory(parent=self, title='选择包含 CGYRO 输出的目录（递归导入）') if directory else filedialog.askopenfilename(parent=self, filetypes=[('算例 NPZ','*.npz')])
@@ -296,14 +220,6 @@ class Workbench(tk.Tk):
                 if value['skipped']: self.text_dialog('导入结果与跳过原因', value)
             self.run('读取已有计算结果', lambda: import_results(source), done)
 
-    def refresh_results(self):
-        keep = self.results.selection(); self.rows = {r['id']: r for r in inventory()}
-        self.results.delete(*self.results.get_children()); query = self.query.get().lower().strip()
-        for key, r in self.rows.items():
-            values = [r['label'],f"{r['ne']} × {r['nxi']}",f"{r['ky']:g}",f"{r['beta']:.6g}",f"{r['nu']:.6g}",f"{r['trap']:g}",f"{r['gamma']:.6f}",f"{r['omega']:.6f}",f"{r['t_end']:g}",STATUS.get(r['status'],r['status']),('H ' if r['velocity'] else '')+('场历史' if r['fields'] else '') or '频率']
-            if query and query not in ' '.join(map(str, values)).lower() and query not in r['source'].lower(): continue
-            self.results.insert('', 'end', iid=key, values=values)
-        self.results.selection_set([k for k in keep if self.results.exists(k)]); self.update_count()
 
     def update_count(self):
         self.count.set(f'显示 {len(self.results.get_children())} 个算例  ·  已选 {len(self.results.selection())} 个')
@@ -319,20 +235,6 @@ class Workbench(tk.Tk):
         ids = self.results.selection()
         if ids: self.text_dialog('算例来源与参数', self.rows[ids[0]])
 
-    def make_report(self):
-        rows = selected(list(self.results.selection()))
-        if len(rows)>200: raise ValueError('单次最多绘制 200 个算例，请分组选择。')
-        opts = dict(kinds=[k for k,v in self.kinds.items() if v.get()], axis=self.axis.get(),
-                    start=float(self.start.get()), rank=int(self.rank.get()), train_fraction=float(self.train.get()),
-                    reference_grid=[int(self.ref_ne.get()),int(self.ref_nxi.get())],ion_species=int(self.ion.get()))
-        def work():
-            from plots import report
-            return report(rows, opts)
-        def done(value):
-            self.show_pdf(DATA/'reports'/value['id']/'report.pdf'); self.tabs.select(self.pdf_tab)
-            self.status.set(f"已生成 {value['pages']} 页 PDF；缺失诊断 {len(value['warnings'])} 项")
-            if value['warnings']: self.text_dialog('报告中的缺失项', value['warnings'])
-        self.run(f'正在为 {len(rows)} 个算例生成报告', work, done)
 
     def build_scan(self):
         self.auxiliary={}
@@ -357,8 +259,6 @@ class Workbench(tk.Tk):
             ttk.Label(resource,text=label).grid(row=i,column=0,sticky='w',pady=5); var=tk.StringVar(value=value); self.resource_vars[key]=var
             ttk.Entry(resource,textvariable=var,width=22).grid(row=i,column=1,sticky='ew',padx=12)
         resource.columnconfigure(1,weight=1)
-        row=ttk.Frame(left);row.pack(fill='x');self.button(row,'生成输入与提交脚本',self.make_plan,True)
-        ttk.Label(left,text='生成后在「作业管理」检查清单、执行预检和提交。\n基准物理参数保留在右侧；扫描轴只覆盖对应参数。',style='Hint.TLabel').pack(anchor='w',pady=10)
         toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,8))
         self.button(toolbar,'读入 input.cgyro',self.load_input)
         self.button(toolbar,'JET 电磁',lambda:self.preset('em'))
@@ -414,7 +314,7 @@ class Workbench(tk.Tk):
             axes[key]=[numeric(v.strip()) for v in value.split(',') if v.strip()]
         spec=dict(name=self.scan_vars['name'].get(),input=self.input_text.get('1.0','end'),axes=axes,diagnostics=DIAG[self.diag.get()],resources={k:v.get() for k,v in self.resource_vars.items()},auxiliary=dict(self.auxiliary))
         def done(m):
-            self.tabs.select(self.job_tab);self.jobs.selection_set(m['id']);self.jobs.see(m['id']);self.show_project()
+            self.show_submit_queue();self.jobs.selection_set(m['id']);self.jobs.see(m['id']);self.show_project()
             self.status.set(f"已生成 {len(m['cases'])} 个独立算例；尚未提交")
         self.run('校验参数并生成扫描清单',lambda:plan(spec),done)
 
@@ -458,128 +358,6 @@ class Workbench(tk.Tk):
             self.refresh_results();self.show_project();self.text_dialog({'preflight':'预检结果','submit':'提交回执','status':'作业状态','download':'下载结果'}[action],value)
         self.run({'preflight':'预检输入、环境和资源','submit':'提交 Slurm 数组','status':'读取队列与停止原因','download':'回收计算输出'}[action],lambda:remote(pid,action,diag),done)
 
-    def build_reports(self):
-        pane=ttk.Panedwindow(self.pdf_tab,orient='horizontal');pane.pack(fill='both',expand=True)
-        left=ttk.Frame(pane);right=ttk.Frame(pane);pane.add(left,weight=1);pane.add(right,weight=4)
-        bar=ttk.Frame(left);bar.pack(fill='x',pady=(0,8))
-        self.button(bar,'刷新',self.refresh_reports);self.button(bar,'打开 PDF',self.choose_pdf)
-        self.reports=self.table(left,['name','pages'],[220,60],['生成时间 / 报告','页数'])
-        self.reports.bind('<<TreeviewSelect>>',lambda _:self.guard(self.select_report))
-        foot=ttk.Frame(left);foot.pack(fill='x');self.button(foot,'打开输出目录',lambda:open_file(DATA/'reports'))
-        nav=FlowRow(right,padding=(12,0,0,8));nav.pack(fill='x')
-        self.button(nav,'上一页',lambda:self.change_page(-1));self.button(nav,'下一页',lambda:self.change_page(1))
-        self.page_text=tk.StringVar(value='尚未打开报告');ttk.Label(nav,textvariable=self.page_text).pack(side='left',padx=10)
-        self.button(nav,'外部阅读器',lambda:open_file(self.pdf.name) if self.pdf else None)
-        self.preview=tk.Canvas(right,background='#dce5e9',highlightthickness=0);self.preview.pack(fill='both',expand=True,padx=(12,0))
-        self.preview.bind('<Configure>',self.resize_preview)
-        self.preview.create_text(360,180,text='选择报告或生成新的 PDF\n\n原有专题 PDF 也可以直接打开',fill='#607b87',font=(self.family,14),justify='center')
-
-    def refresh_reports(self):
-        from datetime import datetime
-        keep=self.reports.selection();self.reports.delete(*self.reports.get_children())
-        for file in sorted((DATA/'reports').glob('*/report.json'),key=lambda p:p.stat().st_mtime,reverse=True):
-            m=read(file)
-            if (file.parent/'report.pdf').exists():self.reports.insert('','end',iid=str(file.parent),values=[datetime.fromtimestamp(file.stat().st_mtime).strftime('%m-%d %H:%M')+f" · {m.get('case_count','?')} 例",m['pages']])
-        self.reports.selection_set([k for k in keep if self.reports.exists(k)])
-
-    def choose_pdf(self):
-        path=filedialog.askopenfilename(parent=self,filetypes=[('PDF','*.pdf')])
-        if path:self.show_pdf(path)
-
-    def select_report(self):
-        ids=self.reports.selection()
-        if ids:self.show_pdf(Path(ids[0])/'report.pdf')
-
-    def show_pdf(self,path):
-        import fitz
-        new=fitz.open(path)
-        if not len(new):new.close();raise ValueError('PDF 没有页面。')
-        if self.pdf:self.pdf.close()
-        self.pdf=new;self.pdf_page=0;self.after_idle(self.render_pdf)
-
-    def change_page(self,delta):
-        if self.pdf:self.pdf_page=max(0,min(len(self.pdf)-1,self.pdf_page+delta));self.render_pdf()
-
-    def resize_preview(self,_):
-        if self._render_after:self.after_cancel(self._render_after)
-        self._render_after=self.after(150,self.render_pdf)
-
-    def render_pdf(self):
-        self._render_after=None
-        if not self.pdf:return
-        import fitz
-        from PIL import Image,ImageTk
-        page=self.pdf[self.pdf_page];w=max(80,self.preview.winfo_width()-24);h=max(80,self.preview.winfo_height()-24)
-        zoom=min(w/page.rect.width,h/page.rect.height,2)
-        pix=page.get_pixmap(matrix=fitz.Matrix(zoom,zoom),alpha=False)
-        self.preview_image=ImageTk.PhotoImage(Image.frombytes('RGB',(pix.width,pix.height),pix.samples))
-        self.preview.delete('all');self.preview.create_image(self.preview.winfo_width()/2,self.preview.winfo_height()/2,image=self.preview_image)
-        self.page_text.set(f'{self.pdf_page+1} / {len(self.pdf)} 页')
-
-    def build_official(self):
-        from official import PLOTS, UTILITIES, inspect_source
-        source=ttk.LabelFrame(self.official_tab,text='原生 CGYRO 输出目录');source.pack(fill='x',pady=(0,10))
-        self.official_source=tk.StringVar()
-        ttk.Entry(source,textvariable=self.official_source).pack(side='left',fill='x',expand=True,padx=(0,10))
-        def browse():
-            path=filedialog.askdirectory(parent=self,title='选择原生 CGYRO 算例目录')
-            if path:self.official_source.set(path)
-        self.button(source,'选择目录',browse)
-        self.button(source,'使用选中算例',self.use_official_source)
-        self.button(source,'检查输出',lambda:self.text_dialog('输出文件检查',inspect_source(self.official_source.get())))
-        pane=ttk.Panedwindow(self.official_tab,orient='horizontal');pane.pack(fill='both',expand=True)
-        left=ttk.Frame(pane);scroll=ScrollFrame(pane,width=470);right=scroll.body;pane.add(left,weight=1);pane.add(scroll,weight=0)
-        split_size(pane,540,400,480)
-        ttk.Label(left,text='绘图类型 · Ctrl / Shift 多选',style='Hint.TLabel').pack(anchor='w',pady=6)
-        self.official_plots=self.table(left,['kind','title','group'],[100,280,100],['接口','内容','类别'])
-        for key,(label,group) in PLOTS.items():self.official_plots.insert('','end',iid=key,values=[key,label,group])
-        self.official_plots.selection_set(['freq','ball','geo','error'])
-        options=ttk.LabelFrame(right,text='官方接口参数');options.pack(fill='x')
-        self.official_vars={}
-        for i,(key,label,default) in enumerate([('spec','物种索引（从 0）','0'),('field','场 0:φ  1:A∥  2:B∥','0'),('itime','时间帧（-1 为末帧）','-1'),('w','平均窗口（末段比例或 t1,t2）','0.5'),('norm','归一化（elec / 物种索引）','elec')]):
-            ttk.Label(options,text=label).grid(row=i,column=0,sticky='w',pady=5)
-            var=tk.StringVar(value=default);self.official_vars[key]=var
-            ttk.Entry(options,textvariable=var,width=18).grid(row=i,column=1,sticky='ew',padx=(14,0))
-        options.columnconfigure(1,weight=1)
-        ttk.Label(right,text='高级参数 JSON · 例如 {"ie": 3, "theta": 0}',style='Hint.TLabel').pack(anchor='w',pady=(14,5))
-        self.official_extra=tk.Text(right,height=4,wrap='word',font=(self.family,10));self.official_extra.pack(fill='x');self.official_extra.insert('1.0','{}')
-        row=ttk.Frame(right);row.pack(fill='x',pady=10)
-        self.button(row,'绘制并预览 PDF',lambda:self.run_official(),True)
-        self.button(row,'查看全部参数',self.official_help)
-        utility=ttk.LabelFrame(right,text='数值与输入工具');utility.pack(fill='x',pady=10)
-        self.official_utility=tk.StringVar(value=next(iter(UTILITIES.values())))
-        ttk.Combobox(utility,textvariable=self.official_utility,values=list(UTILITIES.values()),state='readonly',width=40).pack(fill='x')
-        row=ttk.Frame(utility);row.pack(fill='x',pady=(8,0));self.button(row,'执行并查看输出',lambda:self.run_official(utility=True))
-        ttk.Label(right,text='使用 GACODE 当前源码的绘图与读取接口，保留其归一化。\n源算例只读，所有 PDF、数值和日志写入独立报告目录。\nH 图需要完整 H 历史；文件缺失或不适用时显示具体原因。\n可在运行环境中换用自己的 GACODE 工具目录。',style='Hint.TLabel',wraplength=470,justify='left').pack(anchor='w',pady=12)
-
-    def use_official_source(self):
-        ids=self.results.selection()
-        if len(ids)!=1:raise ValueError('先在「结果与诊断」中选中一个原生算例。')
-        path=Path(self.rows[ids[0]]['source'])
-        if path.suffix=='.npz':raise ValueError('响应 NPZ 不包含完整官方诊断数据，请选择原生输出目录。')
-        self.official_source.set(str(path if path.is_dir() else path.parent))
-
-    def official_help(self):
-        from official import root
-        text=(root()/'f2py/pygacode/cgyro/data_plot.py').read_text(encoding='utf-8')
-        start=text.index('   def plot_dictinit');end=text.index('   def plot_freq',start)
-        self.text_dialog('官方参数默认值',text[start:end]+'\n\n额外参数 memory_limit_mb：单文件读取上限，默认 1024 MB。\n官方 DMD 可设置 observables、mmin、tol、eps、sample_step、time_fraction。\n通量窗口统计可设置 dt、nstd。')
-
-    def run_official(self,utility=False):
-        from official import execute, UTILITIES
-        source=self.official_source.get().strip()
-        if not source:raise ValueError('请选择原生 CGYRO 输出目录。')
-        options=json.loads(self.official_extra.get('1.0','end'))
-        if not isinstance(options,dict):raise ValueError('高级参数必须为 JSON 对象。')
-        for key,var in self.official_vars.items():options[key]=int(var.get()) if key in ('spec','field','itime') else var.get().strip()
-        tool=next(k for k,v in UTILITIES.items() if v==self.official_utility.get()) if utility else None
-        kinds=list(self.official_plots.selection())
-        def done(result):
-            if result['pages']:
-                self.show_pdf(Path(result['output'])/'report.pdf');self.tabs.select(self.pdf_tab)
-            if result['warnings'] or utility or not result['pages']:self.text_dialog('官方工具输出',result)
-            self.status.set(f"官方工具完成 · {result['pages']} 页 · 输出：{result['output']}")
-        self.run('运行 GACODE 官方接口',lambda:execute(source,kinds,options,tool),done)
 
     def build_environment(self):
         form=ttk.LabelFrame(self.env_tab,text='Linux 桌面与计算环境');form.pack(fill='x',pady=(0,15));cfg=connection();self.env_vars={}
@@ -611,11 +389,6 @@ class Workbench(tk.Tk):
 
     def update_runtime(self):
         cfg=connection();self.runtime.configure(text='原生桌面  ·  '+next(k for k,v in MODES.items() if v==cfg['mode']))
-
-    def close(self):
-        if self.busy:messagebox.showinfo('操作尚未结束','当前操作完成后再关闭，以便保存结果和提交回执。',parent=self);return
-        if self.pdf:self.pdf.close()
-        self.pool.shutdown(wait=False);self.destroy()
 
 
 def main():

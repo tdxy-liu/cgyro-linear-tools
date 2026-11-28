@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='修复 Linux 中文显示为 Unicode 转义、远程 X11 过大字号、H 侧栏消失和控件被挤出窗口；接入私有 Xft Tk、离线中文字体及真实 GUI 检查。')
+              notes='重构为提交、绘图、导出三个页面。统一 21 项线性诊断，不再按工具来源分区；按输出检查可用选项。增加图页选择、排序和 PDF/PNG/SVG/诊断数据打包导出，改进小窗口布局及 PDF 字体兼容。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)

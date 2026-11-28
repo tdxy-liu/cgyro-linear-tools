@@ -27,7 +27,9 @@ from diagnostics import load_result, summarize, physical_key, dmd
 COLORS=['#007f82','#b3502b','#375b91','#894ca0','#9b7600','#287843']
 STATUS={'freq_stop':'频率停止','time_limit':'达到时间上限','incomplete':'尚未结束','unknown':'停止原因未知'}
 plt.rcParams.update({'font.family':'sans-serif','font.sans-serif':['Noto Sans CJK SC','Noto Sans SC','Microsoft YaHei','WenQuanYi Micro Hei','SimHei','DejaVu Sans'],
-    'font.size':10,'pdf.fonttype':42,'svg.fonttype':'none','axes.spines.top':False,'axes.spines.right':False,
+    # Bundled CJK fonts have CFF outlines. Type 3 preserves their glyphs in
+    # older cluster PDF renderers; Type 42 can map both digits and CJK wrongly.
+    'font.size':10,'pdf.fonttype':3,'svg.fonttype':'none','axes.spines.top':False,'axes.spines.right':False,
     'text.color':'#193b47','axes.labelcolor':'#193b47','axes.edgecolor':'#8ca0a8'})
 
 def settings(cfg):
@@ -201,12 +203,14 @@ def report(rows,options):
     if len(grid)!=2 or any(int(v)!=v or v<1 for v in grid):raise ValueError('参考网格应为两个正整数')
     reference=refs(data,grid)
     kinds=options.get('kinds',['frequency','velocity','time'])
-    if not set(kinds)<= {'frequency','velocity','time','dmd'} or not kinds: raise ValueError('请选择报告内容')
+    if not set(kinds)<= {'frequency','grid_error','velocity','time','dmd'} or not kinds: raise ValueError('请选择报告内容')
     axis=options.get('axis','KY')
     if not data or any(axis not in d['cfg'] for d in data): raise ValueError('横轴参数必须存在于所有所选算例的输入中')
     pages=[];warnings=[]
     if 'frequency' in kinds:
-        pages.extend(frequency_pages(data,axis));pages.extend(heatmaps(data,reference))
+        pages.extend(frequency_pages(data,axis))
+        if not options.get('separate_grid_error',False):pages.extend(heatmaps(data,reference))
+    if 'grid_error' in kinds:pages.extend(heatmaps(data,reference))
     if 'time' in kinds: pages.extend(time_pages(data,reference,float(options.get('start',20))))
     if 'velocity' in kinds:
         pages.extend(velocity_pages(data,ion_species=int(options.get('ion_species',0))))

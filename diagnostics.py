@@ -40,7 +40,7 @@ def load_result(source, load_velocity=True):
             try:
                 response,energy,xi,meta=velocity(folder,cfg,len(t))
             except Exception as e: meta['velocity_error']=str(e)
-    if cfg.get('NONLINEAR_FLAG',0)!=0 or cfg.get('N_TOROIDAL',1)!=1:raise ValueError('扫描报告只接受单 ky 线性算例；非线性数据请使用「官方工具」')
+    if cfg.get('NONLINEAR_FLAG',0)!=0 or cfg.get('N_TOROIDAL',1)!=1:raise ValueError('本工具只接受单 ky 线性算例')
     if t.ndim!=1 or freq.shape!=(len(t),2) or not len(t) or not np.isfinite(freq).all() or not np.isfinite(t).all() or np.any(np.diff(t)<=0):
         raise ValueError('时间与频率输出不对齐、非有限或时间不递增')
     if response is not None:
