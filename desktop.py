@@ -7,8 +7,12 @@ import queue
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from tk_runtime import prepare_tk_runtime
+prepare_tk_runtime()
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, font
+from ui_fonts import gui_font_family
+from ui_layout import ScrollFrame, FlowRow, fit_window, split_size
 
 from core import (DATA, HERE, BASELINE, connection, save_connection, test_connection,
                   inventory, import_results, selected, plan, read, project, remote,
@@ -32,21 +36,24 @@ class Workbench(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f'CGYRO Linear Workbench {VERSION} · H 速度空间诊断')
-        self.geometry('1460x960'); self.minsize(1120, 760)
+        fit_window(self)
         self.configure(background='#eef3f5')
         DATA.mkdir(parents=True, exist_ok=True)
-        families = set(font.families(self))
-        family = next((f for f in ['Noto Sans CJK SC', 'Microsoft YaHei', 'WenQuanYi Micro Hei', 'DejaVu Sans'] if f in families), 'TkDefaultFont')
+        family, self.cjk = gui_font_family(self)
+        if not self.cjk:
+            self.destroy()
+            raise RuntimeError('Chinese font rendering is unavailable. Install the private Xft Tk runtime and bundled CJK fonts; run check_environment.py --gui.')
         self.family = family
-        for name in ['TkDefaultFont', 'TkTextFont', 'TkMenuFont', 'TkHeadingFont']:
-            font.nametofont(name).configure(family=family, size=10)
+        for name in ['TkDefaultFont', 'TkTextFont', 'TkFixedFont', 'TkMenuFont', 'TkHeadingFont', 'TkTooltipFont', 'TkCaptionFont', 'TkSmallCaptionFont', 'TkIconFont']:
+            font.nametofont(name,root=self).configure(family=family, size=10)
+        self.option_add('*Font','TkDefaultFont')
         style = ttk.Style(self); style.theme_use('clam')
         style.configure('.', font=(family, 10), background='#eef3f5', foreground='#183541')
         style.configure('TButton', padding=(12, 7))
         style.configure('Accent.TButton', background='#087f86', foreground='white')
         style.map('Accent.TButton', background=[('active', '#08666c')])
         style.configure('TNotebook.Tab', padding=(15, 9))
-        style.configure('Treeview', rowheight=31, background='white', fieldbackground='white')
+        style.configure('Treeview', rowheight=font.nametofont('TkDefaultFont',root=self).metrics('linespace')+10, background='white', fieldbackground='white')
         style.configure('Treeview.Heading', font=(family, 10, 'bold'), padding=6)
         style.configure('TLabelFrame', padding=12)
         style.configure('Title.TLabel', font=(family, 14, 'bold'))
@@ -66,13 +73,13 @@ class Workbench(tk.Tk):
         self.job_tab = self.new_tab('作业管理')
         self.pdf_tab = self.new_tab('报告预览')
         self.official_tab = self.new_tab('官方工具')
-        self.env_tab = self.new_tab('运行环境')
-        self.update_tab = self.new_tab('在线更新')
+        self.env_tab = self.new_tab('运行环境',scroll=True)
+        self.update_tab = self.new_tab('在线更新',scroll=True)
         from hview import HExplorer
         self.h_explorer=HExplorer(self,self.h_tab)
         self.build_results(); self.build_scan(); self.build_jobs(); self.build_reports(); self.build_official(); self.build_environment()
         self.build_updates()
-        bottom = ttk.Frame(self, padding=(20, 10)); bottom.pack(fill='x')
+        bottom = ttk.Frame(self, padding=(20, 10)); bottom.pack(side='bottom',before=self.tabs,fill='x')
         self.status = tk.StringVar(value='就绪 · H 按切片读取；扫描、官方工具和 PDF 在相应页面')
         ttk.Label(bottom, textvariable=self.status).pack(side='left')
         self.progress = ttk.Progressbar(bottom, mode='indeterminate', length=170); self.progress.pack(side='right')
@@ -80,8 +87,11 @@ class Workbench(tk.Tk):
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.after(100, self.poll)
 
-    def new_tab(self, text):
-        frame = ttk.Frame(self.tabs, padding=16); self.tabs.add(frame, text=text); return frame
+    def new_tab(self, text, scroll=False):
+        frame = ttk.Frame(self.tabs, padding=12); self.tabs.add(frame, text=text)
+        if scroll:
+            view=ScrollFrame(frame);view.pack(fill='both',expand=True);return view.body
+        return frame
 
     def build_menu(self):
         bar=tk.Menu(self);work=tk.Menu(bar,tearoff=False)
@@ -133,7 +143,7 @@ class Workbench(tk.Tk):
         for label,var in [('GitHub 仓库（owner/repository）',self.update_repo),('HTTPS 清单地址（可选，优先于仓库）',self.update_url)]:
             row=ttk.Frame(source);row.pack(fill='x',pady=6);ttk.Label(row,text=label,width=38).pack(side='left');ttk.Entry(row,textvariable=var).pack(side='left',fill='x',expand=True)
         ttk.Label(source,text='Release 需包含 linear-update.json 和对应 ZIP；不会从非线性或 OMFIT 工具下载替换包。\n连接使用系统 HTTPS_PROXY / NO_PROXY；未内置第三方代理。',style='Hint.TLabel').pack(anchor='w',pady=8)
-        row=ttk.Frame(tab);row.pack(fill='x',pady=10)
+        row=FlowRow(tab);row.pack(fill='x',pady=10)
         self.button(row,'保存发布源',self.save_update_source);self.button(row,'检查更新',self.check_update,True)
         self.button(row,'下载并校验',self.stage_update);self.button(row,'启用已校验版本',self.activate_update)
         self.button(row,'回退上一版',self.rollback_update);self.button(row,'离线更新包',self.offline_update)
@@ -225,7 +235,7 @@ class Workbench(tk.Tk):
 
     def table(self, parent, columns, widths, headings=None):
         wrap = ttk.Frame(parent); wrap.pack(fill='both', expand=True)
-        table = ttk.Treeview(wrap, columns=columns, show='headings', selectmode='extended')
+        table = ttk.Treeview(wrap, columns=columns, show='headings', selectmode='extended',height=6)
         vs = ttk.Scrollbar(wrap, orient='vertical', command=table.yview)
         hs = ttk.Scrollbar(wrap, orient='horizontal', command=table.xview)
         table.configure(yscrollcommand=vs.set, xscrollcommand=hs.set)
@@ -236,7 +246,7 @@ class Workbench(tk.Tk):
         return table
 
     def build_results(self):
-        top = ttk.Frame(self.result_tab); top.pack(fill='x', pady=(0, 10))
+        top = FlowRow(self.result_tab); top.pack(fill='x', pady=(0, 10))
         self.button(top, '导入算例目录', lambda: self.import_source(True), True)
         self.button(top, '导入响应 NPZ', lambda: self.import_source(False))
         self.button(top, '刷新', self.refresh_results)
@@ -253,26 +263,28 @@ class Workbench(tk.Tk):
         self.results.bind('<Double-1>', lambda _: self.guard(self.show_result))
         self.results.bind('<<TreeviewSelect>>', lambda _: self.update_count())
         self.count = tk.StringVar(); ttk.Label(self.result_tab, textvariable=self.count, style='Hint.TLabel').pack(anchor='w', pady=7)
-        controls = ttk.LabelFrame(self.result_tab, text='报告内容'); controls.pack(fill='x', pady=(2, 6))
-        row = ttk.Frame(controls); row.pack(fill='x')
+        controls = ttk.LabelFrame(self.result_tab, text='报告内容'); controls.pack(side='bottom',before=self.results.master,fill='x', pady=(2, 6))
+        row = FlowRow(controls); row.pack(fill='x')
         self.kinds = {}
         for key, label, default in [('frequency','实频 / 增长率 / 网格误差',True),('time','未收敛时间演化',True),('velocity','离子幅值 + 电子幅角 / 幅值',True),('dmd','未收敛 DMD',False)]:
             self.kinds[key] = tk.BooleanVar(value=default)
             ttk.Checkbutton(row, text=label, variable=self.kinds[key]).pack(side='left', padx=(0, 16), pady=5)
-        row = ttk.Frame(controls); row.pack(fill='x', pady=6)
+        row = FlowRow(controls); row.pack(fill='x', pady=6)
         self.axis = tk.StringVar(value='KY'); ttk.Label(row, text='扫描横轴').pack(side='left')
         ttk.Combobox(row, textvariable=self.axis, values=['KY','N_ENERGY','N_XI','NU_EE','SCALE_TRAP','BETAE_UNIT','E_MAX','Q','S','RMIN','DLNTDR_1','DLNNDR_1','N_THETA','N_RADIAL'], width=15).pack(side='left', padx=(8, 18))
         self.start = self.inline_entry(row, '时间起点', '20', 7)
         self.rank = self.inline_entry(row, 'DMD 秩', '2', 5)
         self.train = self.inline_entry(row, '训练比例', '0.75', 6)
         self.button(row, '生成并预览 PDF', self.make_report, True)
-        row2=ttk.Frame(controls);row2.pack(fill='x',pady=4)
+        row2=FlowRow(controls);row2.pack(fill='x',pady=4)
         self.ref_ne=self.inline_entry(row2,'参考 NE','24',5);self.ref_nxi=self.inline_entry(row2,'参考 Nξ','48',5)
         self.ion=self.inline_entry(row2,'离子索引（从 0）','0',4)
         ttk.Label(row2,text='电子按电荷符号识别；无动理学电子时只画离子幅值。',style='Hint.TLabel').pack(side='left')
         ttk.Label(controls, text='频率停止取末帧；到时限取末 20 次均值及范围。参考网格仅匹配同物理设置的已收敛算例。双击查看来源和参数。', style='Hint.TLabel').pack(anchor='w', pady=(3, 0))
 
     def inline_entry(self, parent, label, value, width=10):
+        if isinstance(parent,FlowRow):
+            group=ttk.Frame(parent);group.pack(side='left');parent=group
         ttk.Label(parent, text=label).pack(side='left', padx=(0, 7))
         var = tk.StringVar(value=value); ttk.Entry(parent, textvariable=var, width=width).pack(side='left', padx=(0, 18)); return var
 
@@ -325,13 +337,14 @@ class Workbench(tk.Tk):
     def build_scan(self):
         self.auxiliary={}
         outer = ttk.Panedwindow(self.scan_tab, orient='horizontal'); outer.pack(fill='both', expand=True)
-        left = ttk.Frame(outer, padding=(0,0,12,0)); right = ttk.Frame(outer); outer.add(left, weight=2); outer.add(right, weight=3)
+        scroll=ScrollFrame(outer,width=365);left=scroll.body;right=ttk.Frame(outer);outer.add(scroll,weight=0);outer.add(right,weight=1)
+        split_size(outer,380,350,420)
         form = ttk.LabelFrame(left, text='扫描参数'); form.pack(fill='x')
         self.scan_vars = {}
         fields = [('name','项目名称','JET_T_EM_grid'),('KY','KY','0.3'),('N_ENERGY','N_ENERGY','8, 9, 10, 11, 12'),('N_XI','N_XI','16, 24, 26, 28, 30, 32, 34, 36')]
         for i,(key,label,value) in enumerate(fields):
             ttk.Label(form,text=label).grid(row=i,column=0,sticky='w',pady=7)
-            self.scan_vars[key]=tk.StringVar(value=value); ttk.Entry(form,textvariable=self.scan_vars[key],width=38).grid(row=i,column=1,sticky='ew',padx=(12,0))
+            self.scan_vars[key]=tk.StringVar(value=value); ttk.Entry(form,textvariable=self.scan_vars[key],width=22).grid(row=i,column=1,sticky='ew',padx=(12,0))
         form.columnconfigure(1,weight=1)
         ttk.Label(form,text='其他扫描轴（JSON）').grid(row=4,column=0,columnspan=2,sticky='w',pady=(12,4))
         self.axes_extra=tk.Text(form,height=3,wrap='word',font=(self.family,10)); self.axes_extra.grid(row=5,column=0,columnspan=2,sticky='ew'); self.axes_extra.insert('1.0','{}')
@@ -346,12 +359,12 @@ class Workbench(tk.Tk):
         resource.columnconfigure(1,weight=1)
         row=ttk.Frame(left);row.pack(fill='x');self.button(row,'生成输入与提交脚本',self.make_plan,True)
         ttk.Label(left,text='生成后在「作业管理」检查清单、执行预检和提交。\n基准物理参数保留在右侧；扫描轴只覆盖对应参数。',style='Hint.TLabel').pack(anchor='w',pady=10)
-        toolbar=ttk.Frame(right);toolbar.pack(fill='x',pady=(0,8))
+        toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,8))
         self.button(toolbar,'读入 input.cgyro',self.load_input)
         self.button(toolbar,'JET 电磁',lambda:self.preset('em'))
         self.button(toolbar,'低 β 极限',lambda:self.preset('lowbeta'))
         self.button(toolbar,'严格静电',lambda:self.preset('es'))
-        templates=ttk.Frame(right);templates.pack(fill='x')
+        templates=FlowRow(right);templates.pack(fill='x')
         from official import templates as template_paths
         self.template_paths={p.parent.name:p for p in template_paths()};self.template=tk.StringVar(value='reg01')
         ttk.Combobox(templates,textvariable=self.template,values=list(self.template_paths),state='readonly',width=13).pack(side='left',padx=(0,8))
@@ -413,7 +426,7 @@ class Workbench(tk.Tk):
         self.jobs=self.table(self.job_tab,['name','count','state','job','resource'],[300,80,110,150,300],['项目','算例数','状态','Slurm 作业号','每例资源 / 最大并发'])
         self.jobs.bind('<<TreeviewSelect>>',lambda _:self.guard(self.show_project))
         self.project_info=tk.Text(self.job_tab,height=7,wrap='word',font=(self.family,10),background='white',relief='flat',padx=12,pady=10,state='disabled');self.project_info.pack(fill='x',pady=12)
-        action=ttk.Frame(self.job_tab);action.pack(fill='x')
+        action=FlowRow(self.job_tab);action.pack(side='bottom',before=self.jobs.master,fill='x')
         self.button(action,'1  预检',lambda:self.job_action('preflight'))
         self.button(action,'2  提交这批算例',lambda:self.job_action('submit'),True)
         self.button(action,'检查作业状态',lambda:self.job_action('status'))
@@ -453,7 +466,7 @@ class Workbench(tk.Tk):
         self.reports=self.table(left,['name','pages'],[220,60],['生成时间 / 报告','页数'])
         self.reports.bind('<<TreeviewSelect>>',lambda _:self.guard(self.select_report))
         foot=ttk.Frame(left);foot.pack(fill='x');self.button(foot,'打开输出目录',lambda:open_file(DATA/'reports'))
-        nav=ttk.Frame(right,padding=(12,0,0,8));nav.pack(fill='x')
+        nav=FlowRow(right,padding=(12,0,0,8));nav.pack(fill='x')
         self.button(nav,'上一页',lambda:self.change_page(-1));self.button(nav,'下一页',lambda:self.change_page(1))
         self.page_text=tk.StringVar(value='尚未打开报告');ttk.Label(nav,textvariable=self.page_text).pack(side='left',padx=10)
         self.button(nav,'外部阅读器',lambda:open_file(self.pdf.name) if self.pdf else None)
@@ -515,7 +528,8 @@ class Workbench(tk.Tk):
         self.button(source,'使用选中算例',self.use_official_source)
         self.button(source,'检查输出',lambda:self.text_dialog('输出文件检查',inspect_source(self.official_source.get())))
         pane=ttk.Panedwindow(self.official_tab,orient='horizontal');pane.pack(fill='both',expand=True)
-        left=ttk.Frame(pane);right=ttk.Frame(pane,padding=(18,0,0,0));pane.add(left,weight=3);pane.add(right,weight=2)
+        left=ttk.Frame(pane);scroll=ScrollFrame(pane,width=470);right=scroll.body;pane.add(left,weight=1);pane.add(scroll,weight=0)
+        split_size(pane,540,400,480)
         ttk.Label(left,text='绘图类型 · Ctrl / Shift 多选',style='Hint.TLabel').pack(anchor='w',pady=6)
         self.official_plots=self.table(left,['kind','title','group'],[100,280,100],['接口','内容','类别'])
         for key,(label,group) in PLOTS.items():self.official_plots.insert('','end',iid=key,values=[key,label,group])
@@ -578,8 +592,8 @@ class Workbench(tk.Tk):
             ttk.Entry(form,textvariable=var,width=95).grid(row=i,column=1,sticky='ew',padx=14)
         form.columnconfigure(1,weight=1)
         row=ttk.Frame(self.env_tab);row.pack(fill='x');self.button(row,'保存环境',self.save_env,True);self.button(row,'测试连接（只读）',self.test_env);self.button(row,'使用说明',lambda:open_file(HERE/'README.md'))
-        text=('在神马 Linux 桌面运行时选择「本机 Slurm」，使用当前登录用户和本机 CGYRO 环境。\n'
-              '在其他 Linux 桌面运行时选择 SSH；使用 OpenSSH 密钥或 SSH agent，主机必须已在 known_hosts 中。\n'
+        text=('在合肥、太原或神马的 Linux 桌面运行时，选择「本机 Slurm」并使用对应站点环境。\n'
+              '需要从桌面连接另一台服务器时选择 SSH；使用 OpenSSH 密钥或 SSH agent，主机必须已在 known_hosts 中。\n'
               '环境更改只影响新建项目；已有项目保留创建时的服务器和运行环境。\n\n'
               'N_ENERGY 与 N_XI 独立设置；输入先由 CGYRO 解析器检查，再做服务器预检。\n'
               '内置速度空间重建可选择离子物种，并自动识别电子。缺失 H 或不支持的布局会列出原因。\n'
@@ -605,7 +619,11 @@ class Workbench(tk.Tk):
 
 
 def main():
-    Workbench().mainloop()
+    try:Workbench().mainloop()
+    except RuntimeError as exc:
+        root=tk.Tk();root.withdraw()
+        messagebox.showerror('CGYRO display setup',str(exc),parent=root);root.destroy()
+        raise
 
 
 if __name__=='__main__':main()

@@ -2,11 +2,14 @@
 import json
 from pathlib import Path
 import sys
+from tk_runtime import prepare_tk_runtime
+prepare_tk_runtime()
 import tkinter as tk
 from tkinter import ttk, filedialog
 import numpy as np
 from core import DATA, HERE, dump
 import hreader
+from ui_layout import ScrollFrame, FlowRow
 
 VIEWS={'幅角 + 对数幅值':'phase_amplitude','实部 + 虚部':'real_imag','四图对照':'all'}
 
@@ -61,10 +64,10 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
     d=prepared['data'];panel=prepared['panel'];c=d['cfg'];meta=panel.case.meta
     modes=['phase','amplitude'] if view=='phase_amplitude' else ['real','imag'] if view=='real_imag' else ['phase','amplitude','real','imag']
     fig=Figure(figsize=(12,8 if len(modes)==4 else 5.5),dpi=100)
-    axes=fig.subplots(2 if len(modes)==4 else 1,2).ravel();fig.subplots_adjust(left=.08,right=.94,top=.79,bottom=.15,wspace=.34,hspace=.46)
+    axes=fig.subplots(2 if len(modes)==4 else 1,2).ravel();fig.subplots_adjust(left=.08,right=.94,top=.78,bottom=.20,wspace=.36,hspace=.85)
     s=prepared['species'];species_name='电子' if c.get(f'Z_{s+1}',1)<0 else f'离子 {s+1}'
-    fig.suptitle(species_name+r'  $R_s=H_{s,code}/\phi_{ref}$',x=.08,ha='left',y=.97,fontsize=18)
-    fig.text(.08,.88,f"ky={c['KY']:g}   {int(c['N_ENERGY'])} × {int(c['N_XI'])}   E_MAX={c['E_MAX']:g}   t={meta['t_end']:g}   θ={meta['theta']:.6g} rad   x=0",fontsize=10)
+    fig.suptitle(species_name+r'  $R_s=H_{s,code}/\phi_{ref}$',x=.08,ha='left',y=.97,fontsize=16)
+    fig.text(.08,.85,f"ky={c['KY']:g}   {int(c['N_ENERGY'])} × {int(c['N_XI'])}   E_MAX={c['E_MAX']:g}   t={meta['t_end']:g}   θ={meta['theta']:.6g} rad   x=0",fontsize=10)
     z=panel.case.complex_image; cap=max(float(np.nanmax(abs(z.real))),float(np.nanmax(abs(z.imag))),1e-12)
     signed=SymLogNorm(linthresh=cap*.01,vmin=-cap,vmax=cap) if signed_scale=='symlog' else Normalize(-cap,cap)
     for ax,mode in zip(axes,modes):
@@ -77,6 +80,7 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
         im=draw_panel(ax,panel.case,0,c['E_MAX'],panel.coordinates,norm,values=values,cmap=cmap,node_alpha=.18)
         if phase_lines:add_phase_lines(ax,im,panel)
         ax.set(xlabel=r'$v_\parallel/v_{th,s}$',ylabel=r'$v_\perp/v_{th,s}$',title=label)
+        ax.title.set_fontsize(10);ax.xaxis.label.set_fontsize(9);ax.yaxis.label.set_fontsize(9)
         bar=fig.colorbar(im,ax=ax,shrink=.9,pad=.025)
         if mode=='phase':bar.set_ticks(np.linspace(-np.pi,np.pi,5),labels=[r'$-\pi$',r'$-\pi/2$','0',r'$+\pi/2$',r'$+\pi$'])
         if mode in ('real','imag') and signed_scale=='symlog':
@@ -84,7 +88,7 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
             bar.set_ticks(ticks,labels=[f'{v:.3g}' for v in ticks]);bar.minorticks_off()
     handles=([Line2D([],[],c='#e5ac40',label=r'$+\pi/2$'),Line2D([],[],c='#54b7d2',ls='-.',label=r'$-\pi/2$')] if phase_lines else [])
     handles+=[Line2D([],[],c='#ce2684',ls='--',label='原几何俘获–通行边界')]
-    fig.legend(handles=handles,loc='lower left',bbox_to_anchor=(.07,.055),ncol=3,frameon=False,fontsize=9)
+    fig.legend(handles=handles,loc='lower left',bbox_to_anchor=(.07,.045),ncol=3,frameon=False,fontsize=9)
     note='先重建复响应再取幅角/幅值；白点为原节点。'
     if view in ('all','real_imag'):note+=' 实虚部共用对称色标；'+('symlog 线性阈值=最大绝对值的 1%。' if signed_scale=='symlog' else '线性色标。')
     fig.text(.08,.02,note,fontsize=8)
@@ -98,12 +102,16 @@ class HExplorer:
         top=ttk.Frame(parent);top.pack(fill='x')
         ttk.Entry(top,textvariable=self.source).pack(side='left',fill='x',expand=True,padx=(0,6))
         app.button(top,'算例目录',self.browse);app.button(top,'响应 NPZ',self.browse_npz);app.button(top,'读取目录信息',self.inspect)
-        actions=ttk.Frame(parent);actions.pack(side='bottom',fill='x',pady=(6,0))
+        actions=FlowRow(parent);actions.pack(side='bottom',fill='x',pady=(6,0))
         app.button(actions,'读取切片并绘图',self.draw,True);app.button(actions,'导出 PDF / PNG',self.export_figure)
         app.button(actions,'导出切片 NPZ',self.export_data);app.button(actions,'来源信息',self.provenance)
         app.button(actions,'清空内存缓存',self.clear)
-        content=ttk.Panedwindow(parent,orient='horizontal');content.pack(fill='both',expand=True,pady=7)
-        side=ttk.Frame(content,padding=8);self.preview=ttk.Frame(content);content.add(side,weight=0);content.add(self.preview,weight=1)
+        content=ttk.Frame(parent);content.pack(fill='both',expand=True,pady=7)
+        content.columnconfigure(0,minsize=290);content.columnconfigure(1,weight=1);content.rowconfigure(0,weight=1)
+        sidebar=ScrollFrame(content,width=290);side=sidebar.body;sidebar.grid(row=0,column=0,sticky='nsew')
+        self.preview=ttk.Frame(content,width=1);self.preview.grid(row=0,column=1,sticky='nsew',padx=(10,0))
+        self.preview.pack_propagate(False)
+        self.sidebar=sidebar
         ttk.Label(side,text='H / φ 速度空间',font=(app.family,12,'bold')).pack(anchor='w',pady=(0,12))
         ttk.Label(side,text='打开目录只读取元数据。\n改变选项后点击下方绘图。',style='Hint.TLabel').pack(anchor='w',pady=(0,10))
         self.summary=tk.StringVar(value='选择含 bin.cgyro.hb 的算例，\n也支持缓存末帧及响应 NPZ。')

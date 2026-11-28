@@ -16,6 +16,8 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from ui_fonts import _register_matplotlib_gui_fonts
+_register_matplotlib_gui_fonts()
 from matplotlib.colors import Normalize
 from matplotlib.lines import Line2D
 import fitz

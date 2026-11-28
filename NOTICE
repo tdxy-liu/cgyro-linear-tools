@@ -9,7 +9,11 @@ Native velocity interpolation and DMD provenance is recorded under numerics.
 The native H slice reader follows cgyro_write_timedata.f90:write_distribution
 for VELOCITY_ORDER=1 and explicitly checks supported geometry conventions.
 
-UI/workflow references (design reference, no source copied):
+GUI runtime and font registration adapted from cgyro-plot-tools v0.2.42,
+commit 4810801a1f1ed797c3475032139f6af3676302db, under the same author's
+requested integration. Provenance is recorded in third_party/ui-reference.json.
+Bundled Noto CJK fonts retain their SIL Open Font License in third_party/fonts.
+UI/workflow references:
 https://github.com/tdxy-liu/cgyro-plot-tools/releases/tag/v0.2.42
 https://github.com/Liu-s-CGYRO-project/CGYRO_TGLF_scan/releases/tag/omfit/tdxy-liu/cgyro-tglf/1.24.73
 

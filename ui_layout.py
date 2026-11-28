@@ -1,0 +1,99 @@
+"""Local scrolling and wrapping actions, following the nonlinear desktop tool."""
+import tkinter as tk
+import os
+import sys
+from tkinter import ttk
+
+
+def fit_window(root):
+    # Remote X servers can report 200+ DPI for ordinary pixel-sized desktops.
+    # Set the scale before creating any fonts/widgets; allow an explicit override.
+    native=float(root.tk.call('tk','scaling'))
+    requested=os.environ.get('CGYRO_UI_SCALE')
+    scale=float(requested) if requested else (min(native,1.5) if sys.platform.startswith('linux') else native)
+    if not 0.75<=scale<=4:raise ValueError('CGYRO_UI_SCALE must be between 0.75 and 4')
+    root.tk.call('tk','scaling',scale)
+    root.ui_scale={'native':native,'effective':float(root.tk.call('tk','scaling'))}
+    width=min(1460,max(800,root.winfo_screenwidth()-80))
+    height=min(960,max(560,root.winfo_screenheight()-100))
+    root.geometry(f'{width}x{height}')
+    root.minsize(min(1024,width),min(680,height))
+
+
+def split_size(pane,initial,left_min=320,right_min=350):
+    initialized=False
+    def resize(event=None):
+        nonlocal initialized
+        width=pane.winfo_width()
+        if width<left_min+right_min:return
+        position=pane.sashpos(0) if initialized else initial
+        pane.sashpos(0,max(left_min,min(position,width-right_min)))
+        initialized=True
+    pane.bind('<Configure>',resize,add='+')
+    pane.bind('<Map>',lambda e:pane.after_idle(resize),add='+')
+
+
+class ScrollFrame(ttk.Frame):
+    """A form scrolls locally; it never steals wheel input from plot canvases."""
+    def __init__(self,parent,width=None):
+        super().__init__(parent,width=width or 1)
+        self.canvas=tk.Canvas(self,highlightthickness=0,borderwidth=0,background='#eef3f5',width=width or 1)
+        self.bar=ttk.Scrollbar(self,orient='vertical',command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.canvas.pack(side='left',fill='both',expand=True);self.bar.pack(side='right',fill='y')
+        self.body=ttk.Frame(self.canvas,padding=(4,4,10,4))
+        self.window=self.canvas.create_window((0,0),window=self.body,anchor='nw')
+        self.canvas.bind('<Configure>',self.resize)
+        self.body.bind('<Configure>',self.content_changed)
+        self.tag='LocalScroll'+str(id(self))
+        for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
+            self.bind_class(self.tag,sequence,self.scroll)
+        self.bind('<Destroy>',self.cleanup,add='+')
+
+    def cleanup(self,event):
+        if event.widget is self:
+            for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):self.unbind_class(self.tag,sequence)
+
+    def resize(self,event):
+        self.canvas.itemconfigure(self.window,width=event.width)
+        self.content_changed()
+
+    def content_changed(self,event=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+        def attach(widget):
+            if isinstance(widget,(tk.Text,tk.Canvas,ttk.Treeview)):return
+            tags=widget.bindtags()
+            if self.tag not in tags:widget.bindtags((tags[0],self.tag,*tags[1:]))
+            for child in widget.winfo_children():attach(child)
+        attach(self.body)
+
+    def scroll(self,event):
+        if self.canvas.yview()!=(0.,1.):
+            up=getattr(event,'num',None)==4 or getattr(event,'delta',0)>0
+            self.canvas.yview_scroll(-2 if up else 2,'units')
+        return 'break'
+
+
+class FlowRow(ttk.Frame):
+    """Wrap complete action buttons without changing callbacks or state."""
+    def __init__(self,parent,**kwargs):
+        super().__init__(parent,**kwargs)
+        self.pending=None
+        self.bind('<Configure>',self.schedule)
+        self.bind('<Map>',self.schedule)
+        self.schedule()
+
+    def schedule(self,event=None):
+        if self.pending is None:self.pending=self.after_idle(self.layout)
+
+    def layout(self):
+        self.pending=None
+        if not self.winfo_exists() or self.winfo_width()<20:return
+        width=self.winfo_width();x=y=row_height=0
+        for child in self.winfo_children():
+            w=min(width,child.winfo_reqwidth());h=child.winfo_reqheight()
+            if x and x+w>width:x=0;y+=row_height+6;row_height=0
+            child.pack_forget();child.place(x=x,y=y,width=w,height=h)
+            x+=w+8;row_height=max(row_height,h)
+        height=y+row_height
+        if height and int(str(self.cget('height')))!=height:self.configure(height=height)

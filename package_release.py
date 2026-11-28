@@ -6,7 +6,7 @@ from version import APP_ID,VERSION,MIN_PYTHON
 HERE=Path(__file__).resolve().parent
 def build(destination,release_url=None):
     destination=Path(destination);destination.mkdir(parents=True,exist_ok=True)
-    files=[p for p in HERE.rglob('*') if p.is_file() and not any(part in ('__pycache__','.venv','.pytest_cache','.git','dist','outputs') for part in p.relative_to(HERE).parts) and p.suffix not in ('.pyc','.pyo') and not p.is_relative_to(destination.resolve())]
+    files=[p for p in HERE.rglob('*') if p.is_file() and not any(part in ('__pycache__','.venv','.runtime','offline-wheels','.pytest_cache','.git','dist','outputs') for part in p.relative_to(HERE).parts) and p.suffix not in ('.pyc','.pyo') and not p.is_relative_to(destination.resolve())]
     manifest=[]
     tarpath=destination/'CGYRO_Linear_Workbench_Linux.tar.gz'
     zippath=destination/'CGYRO_Linear_Workbench_Linux.zip'
@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='H 按帧 / θ / 物种读取；四图预览、切片导出、轻量工作区；独立更新源、校验、重启启用与回退。')
+              notes='修复 Linux 中文显示为 Unicode 转义、远程 X11 过大字号、H 侧栏消失和控件被挤出窗口；接入私有 Xft Tk、离线中文字体及真实 GUI 检查。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)

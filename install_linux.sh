@@ -12,4 +12,9 @@ else
   "$app_dir/.venv/bin/python" -m pip install -r "$app_dir/requirements.txt"
 fi
 "$app_dir/.venv/bin/python" "$app_dir/check_environment.py"
+if [[ -n "${DISPLAY:-}" ]]; then
+  "$app_dir/.venv/bin/python" "$app_dir/check_environment.py" --gui
+else
+  printf '%s\n' 'GUI rendering not checked (no DISPLAY). Run .venv/bin/python check_environment.py --gui from your desktop.'
+fi
 printf '%s\n' 'Start with: bash start_linux.sh' 'Optional application-menu shortcut: .venv/bin/python install_launcher.py'

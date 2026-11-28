@@ -10,7 +10,7 @@ Linux 原生 Tk 图形界面，重点处理不便整体载入 OMFIT 的大型 H 
 |---|---|---|
 | 本工具 | 大型 H 输出、速度空间、相位 / 幅值 / 实虚部、未收敛诊断与报告 | 直接打开原生算例目录；只导出需要的切片 |
 | [CGYRO-TGLF-scan](https://github.com/Liu-s-CGYRO-project/CGYRO_TGLF_scan/releases/tag/omfit/tdxy-liu/cgyro-tglf/1.24.73) | OMFIT 中的扫描、输入和标量结果组织 | 读取其生成的 CGYRO 目录，无需将 H 数组放入 OMFIT 项目 |
-| [cgyro-plot-tools](https://github.com/tdxy-liu/cgyro-plot-tools/releases/tag/v0.2.42) | 非线性绘图 | 借鉴按需加载、桌面预览和工作区交互；各自独立发布 |
+| [cgyro-plot-tools](https://github.com/tdxy-liu/cgyro-plot-tools/releases/tag/v0.2.42) | 非线性绘图 | 复用并适配私有 Xft Tk、离线中文字体处理；参考局部滚动与工具栏布局，各自独立发布 |
 
 ## 大型 H 的日常使用
 
@@ -31,7 +31,7 @@ H 通过只读 memmap 按切片访问，固定为 complex64；场文件按 HIPRE
 
 ## Linux 安装和启动
 
-需要 Python 3.10 或更新版本、Tk、venv，以及中文字体。Debian / Ubuntu 的系统组件通常对应 `python3-tk python3-venv fonts-noto-cjk`；由服务器现有软件环境或管理员提供即可。安装程序不使用 sudo，也不修改系统环境。
+需要 Python 3.10 或更新版本、Tk、venv。包内提供 Noto Sans CJK SC 正常/粗体及 OFL 许可，启动时仅注册到本进程。Linux Tk 需要 Xft 支持；部分 Conda 的 core-X11 Tk 无法使用现代字体，会把中文显示成 `\uXXXX`。安装程序不使用 sudo，也不修改系统环境。
 
 解压到自己的目录，进入 `cgyro_linear` 文件夹后执行：
 
@@ -44,13 +44,17 @@ bash start_linux.sh
 
 需要桌面应用菜单入口时执行 `.venv/bin/python install_launcher.py`。启动需要 Linux 图形桌面或可用的 DISPLAY；纯 SSH 终端不具备桌面显示。依赖检查：`python3 check_environment.py`。
 
+安装后在真实图形会话执行 `.venv/bin/python check_environment.py --gui`，确认汉字渲染成功。它会实际测量汉字，而非仅检查 tkinter 能导入。若现有 Tk 不支持 Xft，可从官方 tcltk/tk 获取并解压匹配的 Tk 8.6 源码，然后运行 `.venv/bin/python tk_runtime.py --install-from /path/to/tk-source`。这需要 gcc、匹配的 Tcl 开发文件及 Xft/Fontconfig 开发库；仅安装到本工具 `.runtime/tk-xft`。启动时校验 Python 与库哈希，在线更新保留这份机器专用运行库。
+
+Linux 远程 X11 的默认 Tk 缩放上限为 1.5，避免错误 DPI 把控件放大并挤出窗口。需要时可用 `CGYRO_UI_SCALE=1.5 bash start_linux.sh` 指定缩放（0.75–4）。表单可局部滚动，鼠标滚轮不会跨页劫持绘图画布。
+
 数据默认保存在 `~/CGYRO_Linear_Workbench`；可通过 `CGYRO_WORKBENCH_HOME` 指定其他路径。Windows 开发预览用 `start.ps1`，数据默认在仓库 `outputs/cgyro_linear`。
 
 ## 运行环境
 
 在「运行环境」页设置并保存：
 
-- **本机 Slurm**：在神马 Linux 桌面直接运行，使用当前用户调用 CGYRO 和 Slurm。
+- **本机 Slurm**：在合肥、太原或神马 Linux 桌面直接运行，使用当前用户调用 CGYRO 和 Slurm。
 - **SSH**：从另一台 Linux 桌面访问计算服务器；填写 SSH 主机或 `~/.ssh/config` 中的别名。使用已配置的密钥 / SSH agent 和 known_hosts，不保存密码。
 - **原 Windows 神马会话**：仅用于原仓库中的已有连接，不是 Linux 包的必要依赖。
 

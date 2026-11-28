@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/tdxy-liu/cgyro-plot-tools",
+  "commit": "4810801a1f1ed797c3475032139f6af3676302db",
+  "files": [
+    "cgyro_tk_runtime.py",
+    "cgyro_fonts.py",
+    "cgyro_ui_common.py"
+  ],
+  "adaptation": "Private Xft runtime, offline CJK registration and locally scrolling forms; adapted for venv and update handoff."
+}
