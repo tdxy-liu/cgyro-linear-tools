@@ -33,15 +33,24 @@ def split_size(pane,initial,left_min=320,right_min=350):
     pane.bind('<Map>',lambda e:pane.after_idle(resize),add='+')
 
 
+def _theme_background(widget, fallback='#f5f7fb'):
+    top=widget.winfo_toplevel()
+    theme=getattr(top,'_cgyro_theme',None)
+    if isinstance(theme,dict) and theme.get('background'):
+        return theme['background']
+    return ttk.Style(widget).lookup('.','background') or fallback
+
+
 class ScrollFrame(ttk.Frame):
     """A form scrolls locally; it never steals wheel input from plot canvases."""
     def __init__(self,parent,width=None):
         super().__init__(parent,width=width or 1)
-        self.canvas=tk.Canvas(self,highlightthickness=0,borderwidth=0,background='#eef3f5',width=width or 1)
+        bg=_theme_background(self)
+        self.canvas=tk.Canvas(self,highlightthickness=0,borderwidth=0,background=bg,width=width or 1)
         self.bar=ttk.Scrollbar(self,orient='vertical',command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.canvas.pack(side='left',fill='both',expand=True);self.bar.pack(side='right',fill='y')
-        self.body=ttk.Frame(self.canvas,padding=(4,4,10,4))
+        self.body=ttk.Frame(self.canvas,padding=(6,6,12,6))
         self.window=self.canvas.create_window((0,0),window=self.body,anchor='nw')
         self.canvas.bind('<Configure>',self.resize)
         self.body.bind('<Configure>',self.content_changed)
@@ -49,6 +58,9 @@ class ScrollFrame(ttk.Frame):
         for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
             self.bind_class(self.tag,sequence,self.scroll)
         self.bind('<Destroy>',self.cleanup,add='+')
+
+    def sync_theme(self,bg=None):
+        self.canvas.configure(background=bg or _theme_background(self))
 
     def cleanup(self,event):
         if event.widget is self:
@@ -97,3 +109,4 @@ class FlowRow(ttk.Frame):
             x+=w+8;row_height=max(row_height,h)
         height=y+row_height
         if height and int(str(self.cget('height')))!=height:self.configure(height=height)
+            
