@@ -121,11 +121,7 @@ class ScanUI:
         self.button(toolbar,'读入 input.cgyro',self.load_input)
         self.button(toolbar,'固定参数…',self.parameter_browser)
         self.button(toolbar,'预览扫描组合',self.preview_scan)
-        tools=FlowRow(right);tools.pack(fill='x')
-        self.button(tools,'JET 电磁',lambda:self.preset('em'))
-        self.button(tools,'低 β 极限',lambda:self.preset('lowbeta'))
-        self.button(tools,'严格静电',lambda:self.preset('es'))
-        self.button(tools,'附加 input 文件',self.add_auxiliary)
+        self.button(toolbar,'附加 input 文件',self.add_auxiliary)
         from official import templates
         self.template_paths={p.parent.name:p for p in templates()};self.template=tk.StringVar(value='reg01')
         row=FlowRow(right);row.pack(fill='x')
