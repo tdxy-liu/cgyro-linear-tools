@@ -124,6 +124,7 @@ class WorkbenchTests(unittest.TestCase):
             s=str(v)
             return self.folder/s[len(remote):].lstrip('/') if s.startswith(remote) else realpath(v)
         root=self.folder/pid;root.mkdir();(root/'preflight.json').write_text('{}')
+        (root/'preflight_python').write_text(sys.executable+'\n')
         payload=dict(root=remote+'/'+pid,manifest=dict(id=pid,cases=[{}]),action='submit')
         mockresult=subprocess.CompletedProcess([],0,'12345\n','')
         with patch.object(agent,'Path',fakepath),patch.object(agent.subprocess,'run',return_value=mockresult) as run,patch.object(agent,'output'):

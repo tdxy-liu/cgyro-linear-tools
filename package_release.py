@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='参考非线性工具 v0.3.7 与设计文档重构三页 GUI：暖白纸面风格、统一菜单选择、次要操作收纳、诊断筛选与可调分栏。保留中英文切换、参数值、科学绘图和导出默认值。')
+              notes='修复计算环境加载后 Python 从 PATH 消失导致的预检与作业启动失败。保存完整预检错误，已有未提交项目可备份并更新启动脚本。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)

@@ -217,6 +217,9 @@ if ! type module >/dev/null 2>&1; then
     done
 fi
 source {shlex.quote(m['environment'])}
+IFS= read -r CGYRO_PYTHON < "${{SLURM_SUBMIT_DIR:?}}/preflight_python"
+[[ "$CGYRO_PYTHON" = /* && -x "$CGYRO_PYTHON" ]] || {{ echo 'Run preflight again: Python interpreter is unavailable' >&2; exit 1; }}
+export PATH="${{CGYRO_PYTHON%/*}}:$PATH"
 ulimit -s unlimited
 export OMP_NUM_THREADS=${{SLURM_CPUS_PER_TASK:?}}
 export OMP_DYNAMIC=FALSE OMP_STACKSIZE=512M MKL_NUM_THREADS=1
@@ -224,7 +227,7 @@ export I_MPI_PIN=1 I_MPI_PIN_DOMAIN=omp I_MPI_PIN_RESPECT_CPUSET=on
 export PATH={shlex.quote(m.get('slurm_bin','/opt/gridview/slurm/bin'))}:"$PATH"
 unset I_MPI_HYDRA_BOOTSTRAP_EXEC I_MPI_HYDRA_BOOTSTRAP_EXEC_EXTRA_ARGS
 export I_MPI_HYDRA_BOOTSTRAP=fork
-python3 -B "${{SLURM_SUBMIT_DIR:?}}/runner.py"
+"$CGYRO_PYTHON" -B "${{SLURM_SUBMIT_DIR:?}}/runner.py"
 '''
 
 def project(pid):
@@ -235,12 +238,23 @@ def remote(pid, action, diagnostics=False):
     folder=project(pid); m=read(folder/'manifest.json')
     payload=dict(root=m['remote_root'],action=action,manifest=m,diagnostics=diagnostics)
     if action=='preflight':
+        if m['status'] in ('prepared','validated'):
+            script=folder/'submit.sbatch';updated=sbatch(m).encode('utf-8')
+            if script.read_bytes()!=updated:
+                backup=folder/'script-backups'/('submit-'+sha(script)+'.sbatch')
+                backup.parent.mkdir(exist_ok=True);backup.write_bytes(script.read_bytes())
+                script.write_bytes(updated)
+            payload['replace_scripts']={'submit.sbatch':[sha(p) for p in (folder/'script-backups').glob('submit-*.sbatch')]}
         files={}
         for name in ['manifest.json','submit.sbatch','runner.py']+[c['id']+'/input.cgyro' for c in m['cases']]+['auxiliary/'+a['name'] for a in m.get('auxiliary',[])]:
             files[name]=base64.b64encode((folder/name).read_bytes()).decode()
         payload['files']=files
     task='PAYLOAD='+repr(payload)+'\n'+(HERE/'remote_agent.py').read_text(encoding='utf-8')
-    data=execute_task(m.get('connection',connection()),task,timeout=600)
+    try:
+        data=execute_task(m.get('connection',connection()),task,timeout=600)
+    except Exception as error:
+        if action=='preflight':dump(folder/'preflight_error.json',dict(error=str(error)))
+        raise
     if action=='download':
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             dest=folder/'downloads'/uuid.uuid4().hex[:12]; dest.mkdir(parents=True)

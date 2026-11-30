@@ -15,6 +15,47 @@ def sha(path):
 def saved(path,obj):
     tmp=path.with_suffix('.tmp'); tmp.write_text(json.dumps(obj,indent=2)); tmp.replace(path)
 
+def load_environment(script):
+    """Keep the working interpreter when module purge removes Python from PATH."""
+    python=str(Path(sys.executable).absolute())
+    command='''if ! type module >/dev/null 2>&1; then
+    for init in /etc/profile.d/add_modulefiles.sh /etc/profile.d/modules.sh /usr/share/Modules/init/bash; do
+        if [ -r "$init" ]; then source "$init"; break; fi
+    done
+fi
+source '''+shlex.quote(script)+''' || exit $?
+'''+shlex.quote(python)+' -c '+shlex.quote('import os,json; print(json.dumps(dict(os.environ)))')
+    result=subprocess.run(['bash','-lc',command],capture_output=True,text=True,timeout=60)
+    if result.returncode:
+        raise RuntimeError('Environment setup failed (exit '+str(result.returncode)+'):\n'+result.stderr.strip())
+    try:
+        env=json.loads(result.stdout.strip().splitlines()[-1])
+        if not env.get('GACODE_ROOT'):raise ValueError('GACODE_ROOT is unset')
+    except (ValueError,IndexError,AttributeError) as error:
+        # Never include the environment snapshot (which can contain credentials).
+        raise RuntimeError('Environment setup did not return a valid GACODE_ROOT') from error
+    env['PATH']=str(Path(python).parent)+os.pathsep+env.get('PATH','')
+    return env,python
+
+def install_preflight_files(root,p):
+    for name,encoded in p['files'].items():
+        f=(root/name).resolve(); assert root.resolve() in f.parents
+        b=base64.b64decode(encoded)
+        if f.exists():
+            if name=='manifest.json':
+                old=json.loads(f.read_text()); new=json.loads(b)
+                for k in ('cases','resources','parser_sha256','environment','auxiliary'): assert old.get(k)==new.get(k), 'Remote plan differs'
+            elif f.read_bytes()!=b:
+                # Repair only an unsubmitted launch script, with a matching old hash.
+                allowed=p.get('replace_scripts',{}).get(name,[])
+                assert name=='submit.sbatch' and sha(f) in allowed, 'Remote file differs: '+name
+                assert not any((root/n).exists() for n in ('receipt.json','submit_intent.json')), 'Cannot replace a submitted launch script'
+                backup=root/'script-backups'/('submit-'+sha(f)+'.sbatch')
+                backup.parent.mkdir(exist_ok=True);backup.write_bytes(f.read_bytes())
+                tmp=f.with_suffix('.tmp');tmp.write_bytes(b);tmp.replace(f)
+        else:
+            f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(b)
+
 def latest_run(root,job,case):
     candidates=[(0,root/'runs'/job/case)]
     for p in (root/'runs').glob(job+'-r*'):
@@ -30,35 +71,26 @@ def main(p):
     slurm=Path(m.get('slurm_bin','/opt/gridview/slurm/bin'))
     if action=='preflight':
         root.mkdir(parents=True,exist_ok=True)
-        for name,encoded in p['files'].items():
-            f=(root/name).resolve(); assert root.resolve() in f.parents
-            b=base64.b64decode(encoded)
-            if f.exists():
-                if name=='manifest.json':
-                    old=json.loads(f.read_text()); new=json.loads(b)
-                    for k in ('cases','resources','parser_sha256','environment','auxiliary'): assert old.get(k)==new.get(k), 'Remote plan differs'
-                else: assert f.read_bytes()==b, 'Remote file differs: '+name
-            else:
-                f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(b)
-        env_cmd='if ! type module >/dev/null 2>&1; then source /etc/profile.d/add_modulefiles.sh; fi\nsource '+shlex.quote(m['environment'])+'\npython3 -c '+shlex.quote('import os,json; print(json.dumps(dict(os.environ)))')
-        r=subprocess.run(['bash','-lc',env_cmd],stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True,timeout=60,check=True)
-        env=json.loads(r.stdout.strip().splitlines()[-1]); gacode=Path(env['GACODE_ROOT'])
+        install_preflight_files(root,p)
+        env,python=load_environment(m['environment']); gacode=Path(env['GACODE_ROOT'])
         assert sha(gacode/'cgyro/bin/cgyro_parse.py')==m['parser_sha256'], 'Installed parser differs from reviewed local parser'
         checked=[]
         for c in m['cases']:
             d=root/c['id']; assert sha(d/'input.cgyro')==c['input_sha256']
-            r=subprocess.run(['python3',str(gacode/'cgyro/bin/cgyro_parse.py')],cwd=str(d),env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True)
+            r=subprocess.run([python,str(gacode/'cgyro/bin/cgyro_parse.py')],cwd=str(d),env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True)
             if r.returncode: raise RuntimeError(r.stdout+r.stderr)
             assert config(d/'input.cgyro.gen')==c['config'], 'Parsed configuration mismatch: '+c['id']
             checked.append(c['id'])
         subprocess.run(['bash','-n',str(root/'submit.sbatch')],check=True)
         test=subprocess.run([str(slurm/'sbatch'),'--test-only','submit.sbatch'],cwd=str(root),stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True)
         if test.returncode: raise RuntimeError(test.stdout+test.stderr)
-        result=dict(passed=True,checked=len(checked),exe_sha256=sha(gacode/'cgyro/src/cgyro'),scheduler_test=test.stdout+test.stderr)
+        result=dict(passed=True,checked=len(checked),exe_sha256=sha(gacode/'cgyro/src/cgyro'),python_executable=python,scheduler_test=test.stdout+test.stderr)
+        (root/'preflight_python').write_text(python+'\n')
         saved(root/'preflight.json',result); output(result)
     elif action=='submit':
         if (root/'receipt.json').exists(): output(json.loads((root/'receipt.json').read_text())); return
         assert (root/'preflight.json').exists(), 'Run preflight first'
+        assert (root/'preflight_python').exists(), 'Run preflight again to validate the Python interpreter'
         # Exclusive intent survives network loss. An uncertain submission is never retried automatically.
         with (root/'submit_intent.json').open('x') as f: json.dump(dict(plan=m['id']),f)
         result=subprocess.run([str(slurm/'sbatch'),'--parsable','submit.sbatch'],cwd=str(root),stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True)
@@ -116,4 +148,12 @@ def main(p):
             sys.stdout.buffer.write(buf.getvalue())
     else: raise ValueError('Unknown action')
 
-if 'PAYLOAD' in globals(): main(PAYLOAD)
+if 'PAYLOAD' in globals():
+    try: main(PAYLOAD)
+    except Exception as error:
+        message=str(error) or type(error).__name__
+        if PAYLOAD.get('action')=='preflight':
+            path=Path(PAYLOAD['root'])
+            if path.is_dir(): saved(path/'preflight_error.json',dict(error=message))
+        print(message,file=sys.stderr)
+        sys.exit(1)
