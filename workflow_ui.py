@@ -16,7 +16,8 @@ class PDFPreview(ttk.Frame):
     def __init__(self,parent):
         super().__init__(parent,style='Card.TFrame')
         self.doc=None;self.path=None;self.page=0;self.pending=None;self.image=None
-        self.canvas=tk.Canvas(self,background=BG,highlightthickness=0)
+        self.palette=parent.winfo_toplevel()._cgyro_theme['palette']
+        self.canvas=tk.Canvas(self,background=self.palette['surface_alt'],highlightthickness=0)
         self.canvas.pack(fill='both',expand=True)
         nav=ttk.Frame(self,padding=(12,8),style='Card.TFrame');nav.pack(fill='x')
         ttk.Button(nav,text='‹',width=3,command=lambda:self.turn(-1)).pack(side='left')
@@ -45,8 +46,8 @@ class PDFPreview(ttk.Frame):
         self.pending=None;self.canvas.delete('all')
         w=max(1,self.canvas.winfo_width());h=max(1,self.canvas.winfo_height())
         if not self.doc:
-            self.canvas.create_text(w/2,h/2-20,text='图像预览',fill=INK,font=('TkDefaultFont',20,'bold'))
-            self.canvas.create_text(w/2,h/2+20,text='选择数据与诊断内容，然后点击「绘制」',fill=MUTED,font=('TkDefaultFont',11))
+            self.canvas.create_text(w/2,h/2-20,text='图像预览',fill=self.palette['fg'],font=('TkDefaultFont',20,'bold'))
+            self.canvas.create_text(w/2,h/2+20,text='选择数据与诊断内容，然后点击「绘制」',fill=self.palette['muted'],font=('TkDefaultFont',11))
             return
         if w<50 or h<50:return
         from PIL import Image,ImageTk
@@ -61,64 +62,58 @@ class PDFPreview(ttk.Frame):
 
 class WorkflowUI:
     def build_workflow(self):
+        p=self._cgyro_theme['palette']
         style=ttk.Style(self)
-        style.configure('.',background='white',foreground=INK,font=(self.family,10))
-        style.configure('TFrame',background='white')
-        style.configure('Card.TFrame',background='white')
-        style.configure('Card.TLabel',background='white')
-        style.configure('TLabel',background='white')
-        style.configure('Hint.TLabel',foreground=MUTED,background='white')
-        style.configure('Title.TLabel',font=(self.family,19,'bold'),foreground=INK,background='white')
-        style.configure('Section.TLabel',font=(self.family,11,'bold'),foreground=INK,background='white')
-        style.configure('TButton',background='#edf2f5',borderwidth=0,padding=(13,8),relief='flat')
-        style.map('TButton',background=[('active','#dfe9ed')])
-        style.configure('Accent.TButton',background=TEAL,foreground='white',padding=(17,8))
-        style.map('Accent.TButton',background=[('active','#066970'),('disabled','#b1c2c7')],foreground=[('disabled','#f6f8f9')])
-        style.configure('TEntry',fieldbackground='#f8fafb',bordercolor='#d9e3e8',padding=(7,5))
-        style.configure('TCombobox',fieldbackground='#f8fafb',padding=(7,5),arrowsize=12)
-        style.configure('TCheckbutton',background='white',padding=(2,6))
-        style.map('TCheckbutton',background=[('active','#f0f6f6')],foreground=[('disabled','#9ba9b3')])
-        style.configure('TNotebook',background='white',borderwidth=0,tabmargins=(0,0,0,1))
-        style.configure('TNotebook.Tab',background='white',foreground=MUTED,padding=(28,12),borderwidth=0,font=(self.family,12,'bold'))
-        style.map('TNotebook.Tab',background=[('selected','#e7f3f3'),('active','#f3f7f8')],foreground=[('selected',TEAL)])
-        style.configure('TNotebook',tabposition='n',borderwidth=0)
-        style.map('TNotebook.Tab',padding=[('selected',(28,12))])
-        style.layout('TNotebook.Tab',[('Notebook.padding',{'sticky':'nswe','children':[('Notebook.label',{'sticky':'nswe'})]})])
-        style.layout('TNotebook',[('Notebook.client',{'sticky':'nswe'})])
-        style.map('TCombobox',fieldbackground=[('readonly','#f8fafb')],selectbackground=[('readonly','#f8fafb')],selectforeground=[('readonly',INK)])
-        style.configure('Toolbutton',padding=(15,8),background='#f3f6f8',relief='flat',borderwidth=0)
-        style.map('Toolbutton',background=[('selected','#e7f3f3'),('active','#edf4f5')],foreground=[('selected',TEAL)])
-        style.configure('TLabelframe',background='white',bordercolor='#e0e7eb',padding=15,relief='solid')
-        style.configure('TLabelframe.Label',background='white',foreground=INK,font=(self.family,11,'bold'))
-        self.configure(background='white')
-        head=ttk.Frame(self,padding=(24,14));head.pack(fill='x')
-        ttk.Label(head,text='CGYRO',font=(self.family,18,'bold'),foreground=TEAL).pack(side='left')
-        ttk.Label(head,text='LINEAR TOOLS',foreground=MUTED,font=(self.family,10)).pack(side='left',padx=12)
-        self.button(head,'设置',self.open_settings).pack(side='right')
-        self.runtime=ttk.Label(head,text=f'v{VERSION}',style='Hint.TLabel');self.runtime.pack(side='right',padx=16)
-        self.tabs=ttk.Notebook(self);self.tabs.pack(fill='both',expand=True,padx=24)
+        style.configure('Card.TFrame',background=p['bg'])
+        style.configure('Card.TLabel',background=p['bg'],foreground=p['fg'])
+        style.configure('Section.TLabel',font=(self.family,10,'bold'),foreground=p['fg_secondary'])
+        style.configure('PageTitle.TLabel',font=(self.family,12,'bold'),foreground=p['fg'])
+        for name in ['Toolbutton','PrimaryNav.Toolbutton']:
+            style.configure(name,padding=(16,7),background=p['surface'],foreground=p['fg_secondary'],
+                            bordercolor=p['border_strong'],borderwidth=1,relief='solid',font=(self.family,10,'bold'))
+            style.map(name,background=[('selected',p['accent']),('active',p['accent_soft'])],
+                      foreground=[('selected','#ffffff'),('active',p['accent_dark'])],
+                      bordercolor=[('selected',p['accent']),('active',p['accent'])])
+        style.configure('PrimaryNav.Toolbutton',padding=(24,8),font=(self.family,11,'bold'))
+        style.configure('Workflow.TNotebook',borderwidth=0,tabmargins=0)
+        style.layout('Workflow.TNotebook.Tab',[])
+        style.configure('Sash',sashthickness=8,background=p['border_strong'])
+        head=ttk.Frame(self,padding=(16,6));head.pack(fill='x')
+        ttk.Label(head,text='CGYRO · LINEAR',font=(self.family,11,'bold'),foreground=p['accent_dark']).pack(side='left',padx=(0,24))
+        self.navigation=tk.IntVar(value=0)
+        self.navigation_buttons=[]
+        for i,label in enumerate(['01  提交','02  绘图','03  导出']):
+            button=ttk.Radiobutton(head,text=label,variable=self.navigation,value=i,style='PrimaryNav.Toolbutton',
+                                   command=lambda i=i:self.tabs.select(i))
+            button.pack(side='left',padx=(0,4));self.navigation_buttons.append(button)
+        ttk.Button(head,text='设置',style='Compact.TButton',command=self.open_settings).pack(side='right')
+        self.runtime=ttk.Label(head,text=f'v{VERSION}',style='Hint.TLabel');self.runtime.pack(side='right',padx=12)
+        ttk.Separator(self).pack(fill='x')
+        self.tabs=ttk.Notebook(self,style='Workflow.TNotebook');self.tabs.pack(fill='both',expand=True,padx=12,pady=(6,0))
         self.submit_page=self.new_tab('01  提交')
         self.plot_page=self.new_tab('02  绘图')
         self.export_page=self.new_tab('03  导出')
+        self.tabs.bind('<<NotebookTabChanged>>',lambda _:self.navigation.set(self.tabs.index(self.tabs.select())))
+        self.tabs.enable_traversal()
         self.settings_window=None;self.library_window=None;self.rows={}
         self.build_submit_page();self.build_plot_page();self.build_export_page()
-        bottom=ttk.Frame(self,padding=(24,10));bottom.pack(side='bottom',before=self.tabs,fill='x')
+        bottom=ttk.Frame(self,padding=(16,5));bottom.pack(side='bottom',before=self.tabs,fill='x')
         self.status=tk.StringVar(value='就绪');ttk.Label(bottom,textvariable=self.status,style='Hint.TLabel').pack(side='left')
         self.progress=ttk.Progressbar(bottom,mode='indeterminate',length=140);self.progress.pack(side='right')
         self.refresh_reports();self.refresh_projects()
 
     def heading(self,parent,title,subtitle):
-        frame=ttk.Frame(parent,padding=(0,8,0,14));frame.pack(fill='x')
-        ttk.Label(frame,text=title,style='Title.TLabel').pack(anchor='w')
-        ttk.Label(frame,text=subtitle,style='Hint.TLabel').pack(anchor='w',pady=(4,0))
+        frame=ttk.Frame(parent,padding=(0,0,0,8));frame.pack(fill='x')
+        ttk.Label(frame,text=title,style='PageTitle.TLabel').pack(side='left')
+        ttk.Label(frame,text=subtitle,style='Hint.TLabel').pack(side='left',padx=(16,0))
         return frame
 
     def scroll(self,parent,width=None):
-        view=ScrollFrame(parent,width=width);view.canvas.configure(background='white');return view
+        return ScrollFrame(parent,width=width)
 
     def build_submit_page(self):
         self.heading(self.submit_page,'线性算例提交','设置输入与扫描轴，检查资源，再提交到计算服务器。')
-        row=ttk.Frame(self.submit_page);row.pack(fill='x',pady=(0,12))
+        row=ttk.Frame(self.submit_page);row.pack(fill='x',pady=(0,8))
         self.submit_mode=tk.StringVar(value='config')
         for text,value in [('算例配置','config'),('作业队列','jobs')]:
             ttk.Radiobutton(row,text=text,value=value,variable=self.submit_mode,style='Toolbutton',command=self.show_submit).pack(side='left',padx=(0,8))
@@ -128,7 +123,8 @@ class WorkflowUI:
         self.scan_tab=ttk.Frame(area);self.job_tab=ttk.Frame(area)
         for f in [self.scan_tab,self.job_tab]:f.grid(row=0,column=0,sticky='nsew')
         self.build_scan();self.build_jobs();self.show_submit()
-        self.input_text.configure(background='#f5f8fa',foreground='#274456',relief='flat',highlightthickness=1,highlightbackground='#dce5ea')
+        p=self._cgyro_theme['palette']
+        self.input_text.configure(background=p['surface'],foreground=p['fg'],relief='flat',highlightthickness=1,highlightbackground=p['border'])
 
     def show_submit(self):
         (self.scan_tab if self.submit_mode.get()=='config' else self.job_tab).tkraise()
@@ -150,6 +146,7 @@ class WorkflowUI:
         content=ttk.Frame(self.plot_page);content.pack(fill='both',expand=True)
         content.columnconfigure(1,weight=1);content.rowconfigure(0,weight=1)
         side=ttk.Frame(content,width=300);side.grid(row=0,column=0,sticky='ns',padx=(0,18));side.grid_propagate(False)
+        ttk.Separator(content,orient='vertical').grid(row=0,column=0,sticky='nse',padx=(0,8))
         side.rowconfigure(1,weight=1);side.columnconfigure(0,weight=1)
         bar=ttk.Frame(side);bar.grid(row=0,column=0,sticky='ew',pady=(0,6))
         ttk.Label(bar,text='诊断内容',style='Section.TLabel').pack(side='left')

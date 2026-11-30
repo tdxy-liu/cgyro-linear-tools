@@ -84,8 +84,10 @@ class ScanUI:
     def build_scan(self):
         self.auxiliary={};self.fixed_parameters={};self.axis_editors=[]
         outer=ttk.Panedwindow(self.scan_tab,orient='horizontal');outer.pack(fill='both',expand=True)
-        scroll=ScrollFrame(outer,width=345);left=scroll.body;right=ttk.Frame(outer)
-        outer.add(scroll,weight=0);outer.add(right,weight=1);split_size(outer,365,335,420)
+        left_box=ttk.LabelFrame(outer,text='扫描参数与资源',padding=(4,6))
+        scroll=ScrollFrame(left_box,width=335);scroll.pack(fill='both',expand=True)
+        left=scroll.body;right=ttk.LabelFrame(outer,text='输入与配置',padding=(10,8))
+        outer.add(left_box,weight=0);outer.add(right,weight=1);split_size(outer,365,335,420)
         form=ttk.Frame(left,padding=(2,0,12,10));form.pack(fill='x')
         self.scan_vars={'name':tk.StringVar(value='CGYRO_linear_scan')}
         ttk.Label(form,text='项目名称',style='Section.TLabel').pack(anchor='w',pady=(0,6))

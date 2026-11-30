@@ -21,6 +21,13 @@ def main():
         with patch('desktop.messagebox.showerror',side_effect=lambda t,m,**kw:errors.append(t+': '+m)):
             settle(app);report['tabs']=[app.tabs.tab(t,'text') for t in app.tabs.tabs()]
             assert report['tabs']==['01  提交','02  绘图','03  导出']
+            for i,button in enumerate(app.navigation_buttons):
+                button.invoke();settle(app)
+                assert app.tabs.index(app.tabs.select())==i
+                assert app.nametowidget(app.tabs.select()).winfo_ismapped()
+            app.tabs.select(app.submit_page);settle(app)
+            assert app.navigation.get()==0
+            report['navigation']=True
             assert not any(v.get() for v in app.plot_choices.values()),'Plot choices must start empty'
             if args.screenshots:
                 app.tabs.select(app.plot_page);settle(app);snapshot(app,args.output/'empty-plot-selection.png');app.tabs.select(app.submit_page)
@@ -66,7 +73,7 @@ def main():
             app.scan_preview_window.destroy()
             report['parameter_browser']=True
             report['sizes']=[]
-            for size in ['1280x900','1120x760']:
+            for size in ['1280x900','1120x760','1920x1080']:
                 app.geometry(size+'+20+20');settle(app);report['sizes'].append(size)
                 for i,tab in enumerate(app.tabs.tabs()):
                     app.tabs.select(tab);settle(app)

@@ -65,7 +65,6 @@ def _configure_theme(root, family, mode=None):
     border, border_sub, border_str, accent = p['border'], p['border_subtle'], p['border_strong'], p['accent']
 
     root.configure(background=bg)
-    root.option_add('*Font', 'TkDefaultFont')
     for cls, extra in (
         ('Listbox', {'activestyle': 'none'}),
         ('Text', {'insertBackground': fg}),
@@ -255,7 +254,7 @@ class Workbench(ScanUI, WorkflowUI, tk.Tk):
         self.after(100, self.poll)
 
     def new_tab(self, text, scroll=False):
-        frame = ttk.Frame(self.tabs, padding=12); self.tabs.add(frame, text=text)
+        frame = ttk.Frame(self.tabs, padding=8); self.tabs.add(frame, text=text)
         if scroll:
             view=ScrollFrame(frame);view.pack(fill='both',expand=True);return view.body
         return frame

@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='删除提交页的“JET 电磁”“低 β 极限”“严格静电”三个预设按钮，并合并输入工具栏。')
+              notes='压缩顶部留白：标识、提交/绘图/导出导航、版本和设置合为一行，选中导航使用实色按钮；扫描参数和输入编辑区增加标题、边框及分隔；统一继承浅色/深色主题，恢复标题字体层级。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)
