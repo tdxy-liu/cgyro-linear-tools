@@ -15,6 +15,8 @@ def main():
     parser.add_argument('--fixture',type=Path,required=True);parser.add_argument('--screenshots',action='store_true')
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     app=Workbench();errors=[];issues=[]
+    # This fixture locates Chinese UI labels; persistence is tested separately.
+    app.i18n.set_language('zh')
     app.report_callback_exception=lambda *exc:errors.append(''.join(traceback.format_exception(*exc)))
     report={}
     try:

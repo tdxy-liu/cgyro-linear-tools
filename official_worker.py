@@ -22,6 +22,7 @@ def main(spec):
     from pygacode.cgyro.data_dump import cgyrodata_dump
     from core import dump
     from official import PLOTS
+    from plot_style import DEFAULTS, configure, finish
     from matplotlib.text import Text
     original_set_text=Text.set_text
     def set_text(self,text):
@@ -102,7 +103,7 @@ def main(spec):
         if 'ERROR' in p.stdout:errors.append(p.stdout)
         exports=[str(f.relative_to(out)) for f in stage.iterdir() if f.is_file() and (f.name not in needed or (utility=='parse' and f.name=='input.cgyro.gen'))]
     else:
-        plt.rcParams.update({'text.usetex':False,'font.family':'DejaVu Sans','font.size':12,'pdf.fonttype':42})
+        configure()
         for kind in spec['types']:
             plt.close('all');log=io.StringIO()
             try:
@@ -113,7 +114,11 @@ def main(spec):
                     if not figs or not any(f.axes for f in figs):raise ValueError('该绘图类型未生成图像，请检查线性 / 非线性适用条件和所需输出。')
                     for i,fig in enumerate(figs):
                         if not fig.axes:continue
-                        file=out/(kind+f'_{i+1}.pdf');fig.savefig(file,bbox_inches='tight');pages.append((kind,file))
+                        # Honor explicit appearance options supported by this
+                        # GACODE reader; numerical options are never restyled.
+                        style_options={key:options[key] for key in ('lx','ly','fs','color') if key in options and key in x}
+                        finish(fig,native=True,overrides=style_options)
+                        file=out/(kind+f'_{i+1}.pdf');fig.savefig(file,dpi=DEFAULTS['export_dpi']);pages.append((kind,file))
                     if isinstance(ret,tuple) and len(ret)==4 and ret[0] is not None:
                         cols=[np.asarray(a) for a in ret[1:] if a is not None]
                         if all(a.ndim==1 for a in cols):np.savetxt(out/(kind+'.csv'),np.column_stack(cols),delimiter=',',header=str(ret[0]));exports.append(kind+'.csv')
@@ -124,7 +129,7 @@ def main(spec):
         for kind,file in pages:
             with fitz.open(file) as p:toc.append([1,kind+' · '+PLOTS[kind][0],len(book)+1]);book.insert_pdf(p)
         book.set_toc(toc);book.set_metadata({'title':'GACODE 官方工具诊断','author':'CGYRO Linear Workbench'});book.save(out/'report.pdf')
-        for i,page in enumerate(book):page.get_pixmap(matrix=fitz.Matrix(1.3,1.3)).save(out/f'page_{i+1:03d}.png')
+        for i,page in enumerate(book):page.get_pixmap(dpi=DEFAULTS['export_dpi']).save(out/f'page_{i+1:03d}.png')
         dump(out/'report.json',dict(id=spec['id'],pages=len(book),case_count=1,options=options,warnings=errors,sources=[provenance],kind='official'));book.close()
     (out/'official.log').write_text('\n'.join(logs),encoding='utf-8');dump(out/'provenance.json',provenance)
     dump(out/'result.json',dict(id=spec['id'],pages=len(pages),warnings=errors,exports=exports,log='\n'.join(logs)[-16000:]))

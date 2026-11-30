@@ -32,7 +32,7 @@ def check(app, screenshots=None):
             settle(app)
             axis = app.axis_editors[count - 1]
             add = next(w for w in axis['box'].winfo_children()
-                       if isinstance(w, ttk.Button) and '同轴联动参数' in w.cget('text'))
+                       if isinstance(w, ttk.Button) and '联动参数' in w.cget('text'))
             scroll = axis['box']
             while not isinstance(scroll, ScrollFrame):
                 scroll = scroll.master

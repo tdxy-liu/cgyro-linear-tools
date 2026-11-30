@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='修复同轴联动参数添加后再移除留下空白的问题：移除最后一项或载入不含联动项的配置后，参数卡片、添加按钮和后续设置自动上移，滚动范围同步缩短。保留其余参数的取值与顺序。')
+              notes='界面采用 Radix Slate/Blue 配色与 12/14/18 px 字号，精简文案并优化三页布局；支持即时中英文切换并记忆语言；绘图字体、线宽、色图、基础画幅与导出 DPI 对齐非线性工具，保留线性诊断参数与数据处理。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)

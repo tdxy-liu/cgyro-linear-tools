@@ -6,20 +6,22 @@
 
 1. 同时更新 `version.py`、`release.json` 和 `CHANGELOG.md`。
 2. 执行单元测试及真实 DISPLAY 下的 `check_environment.py --gui` 与 `tests/audit_workflow.py --screenshots --output /path/to/qa --fixture /path/to/slice.npz`。逐页检查截图；测试记录应包含中文渲染、两个窗口尺寸、侧栏、滚动和 H 导出，不以窗口能启动代替显示验证。科学数据集不放入仓库；有真实数据时另跑 smoke_h_gui.py / smoke_existing.py。
-3. 在仓库根目录执行：
+3. 涉及界面语言时，再执行 `tests/check_i18n_workflow.py`，验证中英文切换、英文参数搜索与重启记忆。
+
+4. 在仓库根目录执行：
 
 ```bash
-python package_release.py --destination dist --release-url https://github.com/tdxy-liu/cgyro-linear-tools/releases/download/v0.4.2
+python package_release.py --destination dist --release-url https://github.com/tdxy-liu/cgyro-linear-tools/releases/download/v0.4.3
 ```
 
-4. 将对应提交标记为 `v0.4.2` 并发布 Release。上传以下四项，不要修改打包后的 ZIP：
+5. 将对应提交标记为 `v0.4.3` 并发布 Release。上传以下四项，不要修改打包后的 ZIP：
 
 - `CGYRO_Linear_Workbench_Linux.tar.gz`
 - `CGYRO_Linear_Workbench_Linux.zip`
 - `linear-update.json`
 - `SHA256SUMS`
 
-5. 在旧版客户端点击“设置 → 在线更新 → 检查更新”，核对版本、说明与包哈希；下载校验后点击启用，重启确认。不要用 GitHub 自动生成的 Source code ZIP 替代发布 ZIP。
+6. 在旧版客户端点击“设置 → 在线更新 → 检查更新”，核对版本、说明与包哈希；下载校验后点击启用，重启确认。不要用 GitHub 自动生成的 Source code ZIP 替代发布 ZIP。
 
 没有 `--release-url` 时仅生成 `linear-update.template.json`，其中 OWNER/REPOSITORY 是占位符，不可直接发布使用。
 

@@ -4,21 +4,32 @@ Linux 原生桌面工具，按 **提交 → 绘图 → 导出** 三页组织。�
 
 发布与在线更新：[tdxy-liu/cgyro-linear-tools](https://github.com/tdxy-liu/cgyro-linear-tools/releases)。
 
+
+## 界面与绘图外观
+
+顶部语言选项可在中文和 English 之间即时切换，并在下次启动时恢复。语言切换只改变界面显示；CGYRO 参数名、输入文件、工作区中的参数值和已生成图像保持原样。
+
+界面采用 [Radix Colors](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale) 的 Slate 与 Blue 色阶。背景、控件、悬停、选中和文本分别采用对应语义色阶；浅色与深色保持一致。控件无阴影与装饰边框，分隔线及复选框轮廓使用 0.5 逻辑像素（物理显示受 Tk/X11 像素栅格影响）；界面字体为 12、14、18 px。辅助说明可通过悬停或键盘焦点查看。
+
+绘图外观参照 [cgyro-plot-tools v0.3.0 主 GUI](https://github.com/tdxy-liu/cgyro-plot-tools/blob/44611837622f454aef42eb0dcebb8253609ae92f/cgyro_comparison_plotting.py)：Arial/Liberation Sans/DejaVu Sans 字体回退，正文与轴文字 14 pt，轴内图例 10 pt，曲线 2 pt、标记 4 pt，5×4 英寸基础面板与 100 DPI。多面板报告按内容扩展画幅。普通二维图使用相同的自定义色图；相位保留循环色图。无宋体的 Linux 环境使用随包的 Noto CJK；PDF 保留兼容 CFF 中文字体的嵌入方式。
+
+UI 字号与绘图字号互相独立。外观调整不改变频率统计、DMD、H 归一化、插值、相位轮廓、色标数值范围或模拟输入。
+
 ## 三页工作流
 
 ### 01 提交
 
-在“算例配置”载入 input.cgyro、GACODE 示例或 JET 基准，附加 input.gacode 等输入。扫描取值与参数分组参考 [CGYRO_TGLF_scan 1.24.73](https://github.com/Liu-s-CGYRO-project/CGYRO_TGLF_scan/releases/tag/omfit/tdxy-liu/cgyro-tglf/1.24.73)。初始沿用输入 KY，独立参数轴为 0，不自动开启网格扫描。
+在“算例配置”载入 input.cgyro、GACODE 示例，附加 input.gacode 等输入。扫描取值与参数分组参考 [CGYRO_TGLF_scan 1.24.73](https://github.com/Liu-s-CGYRO-project/CGYRO_TGLF_scan/releases/tag/omfit/tdxy-liu/cgyro-tglf/1.24.73)。初始沿用输入 KY，独立参数轴为 0，不自动开启网格扫描。
 
 - KY 可选列表、线性范围、对数范围或沿用输入。列表支持数值、逗号分隔、方括号及 np.linspace / np.logspace / np.arange；解析器只接受有限数值语法，不执行 Python 代码。
 - 支持 0–3 个独立参数轴，每轴按列表、实际值范围、原值倍数或沿用输入取值。各轴与 KY 独立组合；同轴联动参数必须等长，按序配对。**没有 N_XI=2×N_ENERGY 的限制**。
 - “固定参数”支持中文/参数名搜索、分类、原值及修改值对照；参数目录以配置的 CGYRO 解析器为准。未修改项保留输入值，整数参数不自动取整。物种数量、质量、电荷和密度等组成参数在完整输入中编辑。
-- “预览扫描组合”使用与生成输入相同的解析逻辑，可导出实际值 CSV。可保存/载入扫描 JSON；配置包含输入和资源，不包含 SSH 凭据或附属剖面文件。固定值与扫描轴重复时要求明确选择，不静默覆盖。
+- “预览组合”使用与生成输入相同的解析逻辑，可导出实际值 CSV。可保存/载入扫描 JSON；配置包含输入和资源，不包含 SSH 凭据或附属剖面文件。固定值与扫描轴重复时要求明确选择，不静默覆盖。
 - 可选按 ky 缩放时间，仅 ky > 1 时将 DELTA_T 和 MAX_TIME 分别除以 ky，与参考版本一致；默认关闭。扫描这两个时间参数时禁止同时缩放。
 
 诊断输出默认“沿用输入 / 固定参数”。也可选仅频率、场历史或 H + 场历史预设；后两者启用 HIPREC_FLAG=1 和 THETA_PLOT=N_THETA。选择预设后，不能再把同一输出开关作为固定值或扫描轴。
 
-点击“生成扫描”后自动切换到同页的“作业队列”。可以查看清单和脚本，执行预检，再提交。预检只上传输入、运行参数解析器和 sbatch --test-only；只有点击“提交这批算例”才启动作业。重复提交有回执保护；失联且提交回执未知时不自动重投。
+点击“生成扫描”后自动切换到同页的“作业队列”。可以查看清单和脚本，执行预检，再提交。预检只上传输入、运行参数解析器和 sbatch --test-only；只有点击“提交算例”才启动作业。重复提交有回执保护；失联且提交回执未知时不自动重投。
 
 每例 1 MPI × 可配置 OMP，使用 Slurm 数组。没有自动续算、取消或多节点 MPI 按钮。模板若含非线性配置，必须改成单 ky 线性配置才能生成。
 

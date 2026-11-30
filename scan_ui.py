@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk,filedialog
 import scan_parameters as sp
 from core import BASELINE,parse_input,replace_input,parser_path,plan
-from ui_layout import ScrollFrame,FlowRow,split_size
+from ui_layout import ScrollFrame,FlowRow,Tooltip,split_size
 
 DIAG={'沿用输入 / 固定参数':'input','仅频率':'scalar','频率 + 场历史':'field','频率 + H + 场历史':'velocity'}
 
@@ -23,15 +23,18 @@ class ValueEditor(ttk.Frame):
         self.start=tk.StringVar(value=str(original));self.end=tk.StringVar(value=str(original));self.count=tk.StringVar(value='1')
         self.factor_start=tk.StringVar(value='1');self.factor_end=tk.StringVar(value='3');self.factor_count=tk.StringVar(value='3')
         head=ttk.Frame(self);head.pack(fill='x')
-        if self.ky:ttk.Label(head,text='KY · 波数',style='Section.TLabel').pack(side='left')
+        if self.ky:ttk.Label(head,text='KY 波数',style='Section.TLabel').pack(side='left')
         else:
             self.selector=ttk.Button(head,text=name+'  ▾',command=lambda:app.guard(lambda:app.parameter_browser(self.set_name)))
             self.selector.pack(side='left',fill='x',expand=True)
         if removable:ttk.Button(head,text='移除',width=4,command=removable).pack(side='right')
-        self.hint=tk.StringVar();ttk.Label(self,textvariable=self.hint,style='Hint.TLabel',wraplength=290).pack(anchor='w',pady=(4,6))
+        self.hint=tk.StringVar();ttk.Label(self,textvariable=self.hint,style='Hint.TLabel',wraplength=290).pack(anchor='w',pady=(4,4))
         choice=ttk.Combobox(self,textvariable=self.mode,values=list(self.modes),state='readonly',width=22)
         choice.pack(fill='x');choice.bind('<<ComboboxSelected>>',lambda _:self.render_values())
-        self.body=ttk.Frame(self);self.body.pack(fill='x',pady=(7,0));self.render_values()
+        Tooltip(choice,lambda: {'list':'例：8, 10, 12 或 np.linspace(8, 12, 5)',
+                                'factor':'生成倍数后，乘以当前输入值。',
+                                'original':'取当前输入值。'}.get(self.modes[self.mode.get()],'按起点、终点和点数生成取值。'))
+        self.body=ttk.Frame(self);self.body.pack(fill='x',pady=(6,0));self.render_values()
 
     def set_name(self,name):
         self.name=name;self.selector.configure(text=name+'  ▾')
@@ -46,20 +49,21 @@ class ValueEditor(ttk.Frame):
         try:
             fields,source=self.app.parameter_source();original=source.get(self.name,'—')
             label=fields.get(self.name,{}).get('label','波数')
-            self.hint.set(f'{label} · 输入值 {original}')
-        except Exception:self.hint.set('以当前 input.cgyro 的值为准')
+            self.hint.set(f'{label}（输入值 {original}）')
+        except Exception:self.hint.set('沿用 input.cgyro 输入值')
         if mode=='list':
-            ttk.Entry(self.body,textvariable=self.values,width=27).pack(fill='x')
-            ttk.Label(self.body,text='例：8, 10, 12 或 np.linspace(8, 12, 5)',style='Hint.TLabel',wraplength=290).pack(anchor='w',pady=4)
-        elif mode=='original':ttk.Label(self.body,text='只取当前输入中的原值。',style='Hint.TLabel').pack(anchor='w')
+            entry=ttk.Entry(self.body,textvariable=self.values,width=27);entry.pack(fill='x')
+            Tooltip(entry,'例：8, 10, 12 或 np.linspace(8, 12, 5)')
+        elif mode=='original':pass
         else:
             prefix='factor_' if mode=='factor' else ''
             for i,(label,key) in enumerate([('起点','start'),('终点','end'),('点数','count')]):
                 var=getattr(self,prefix+key)
-                self.body.columnconfigure(i,weight=1)
-                ttk.Label(self.body,text=label,style='Hint.TLabel').grid(row=0,column=i,sticky='w')
-                ttk.Entry(self.body,textvariable=var,width=7).grid(row=1,column=i,sticky='ew',padx=(0,5))
-            if mode=='factor':ttk.Label(self.body,text='生成倍数后，乘以当前输入的原值。',style='Hint.TLabel',wraplength=290).grid(row=2,column=0,columnspan=3,sticky='w',pady=4)
+                self.body.columnconfigure(i,weight=1,uniform='scan_values')
+                ttk.Label(self.body,text=label,style='Hint.TLabel').grid(row=0,column=i,sticky='w',pady=(0,3))
+                entry=ttk.Entry(self.body,textvariable=var,width=7)
+                entry.grid(row=1,column=i,sticky='ew',padx=(0,6 if i<2 else 0))
+                if mode=='factor':Tooltip(entry,'生成倍数后，乘以当前输入值。')
 
     def definition(self):
         prefix='factor_' if self.modes[self.mode.get()]=='factor' else ''
@@ -84,59 +88,67 @@ class ScanUI:
     def build_scan(self):
         self.auxiliary={};self.fixed_parameters={};self.axis_editors=[]
         outer=ttk.Panedwindow(self.scan_tab,orient='horizontal');outer.pack(fill='both',expand=True)
-        left_box=ttk.LabelFrame(outer,text='扫描参数与资源',padding=(4,6))
+        left_box=ttk.Frame(outer,padding=(0,6))
         scroll=ScrollFrame(left_box,width=335);scroll.pack(fill='both',expand=True)
-        left=scroll.body;right=ttk.LabelFrame(outer,text='输入与配置',padding=(10,8))
+        left=scroll.body;right=ttk.Frame(outer,padding=(12,12))
         outer.add(left_box,weight=0);outer.add(right,weight=1);split_size(outer,365,335,420)
-        form=ttk.Frame(left,padding=(2,0,12,10));form.pack(fill='x')
+        form=ttk.Frame(left,padding=(0,0,0,8));form.pack(fill='x')
         self.scan_vars={'name':tk.StringVar(value='CGYRO_linear_scan')}
         ttk.Label(form,text='项目名称',style='Section.TLabel').pack(anchor='w',pady=(0,6))
         ttk.Entry(form,textvariable=self.scan_vars['name']).pack(fill='x')
-        self.ky_editor=ValueEditor(form,self);self.ky_editor.pack(fill='x',pady=(18,16))
+        self.ky_editor=ValueEditor(form,self);self.ky_editor.pack(fill='x',pady=(14,12))
         row=ttk.Frame(form);row.pack(fill='x')
         ttk.Label(row,text='独立参数轴',style='Section.TLabel').pack(side='left')
         self.scan_dimensions=tk.StringVar(value='0')
         cb=ttk.Combobox(row,textvariable=self.scan_dimensions,values=['0','1','2','3'],state='readonly',width=4)
         cb.pack(side='right');cb.bind('<<ComboboxSelected>>',lambda _:self.show_axes())
-        ttk.Label(form,text='0：只扫描 ky。不同轴独立组合；\n同轴联动参数逐项对应。',style='Hint.TLabel').pack(anchor='w',pady=7)
+        Tooltip(cb,'0：仅扫描 KY。不同轴独立组合；同轴联动参数逐项对应。')
         for i,name in enumerate(['N_ENERGY','N_XI','NU_EE']):
-            box=ttk.LabelFrame(form,text=f'参数轴 {i+1}');main=ValueEditor(box,self,name);main.pack(fill='x')
+            box=ttk.Frame(form)
+            ttk.Label(box,text=f'参数轴 {i+1}',style='Hint.TLabel').pack(anchor='w',pady=(0,4))
+            main=ValueEditor(box,self,name);main.pack(fill='x')
             linked=ttk.Frame(box)
-            ttk.Button(box,text='＋ 同轴联动参数',command=lambda i=i:self.add_linked(i)).pack(anchor='w',pady=(10,0))
+            add=ttk.Button(box,text='添加联动参数',command=lambda i=i:self.add_linked(i));add.pack(anchor='w',pady=(8,0))
+            Tooltip(add,'与本轴参数逐项配对。')
             self.axis_editors.append(dict(box=box,main=main,linked=[],container=linked))
         self.axis_anchor=ttk.Frame(form);self.axis_anchor.pack(fill='x')
         self.scale_time=tk.BooleanVar(value=False)
-        ttk.Checkbutton(form,text='ky > 1 时，步长与时长除以 ky',variable=self.scale_time).pack(anchor='w',pady=(12,5))
-        ttk.Separator(form).pack(fill='x',pady=12)
-        ttk.Label(form,text='诊断输出',style='Section.TLabel').pack(anchor='w',pady=(0,5))
+        ttk.Checkbutton(form,text='ky > 1：步长与时长除以 ky',variable=self.scale_time).pack(anchor='w',pady=(12,0))
+        ttk.Label(form,text='诊断输出',style='Section.TLabel').pack(anchor='w',pady=(14,5))
         self.diag=tk.StringVar(value='沿用输入 / 固定参数')
-        ttk.Combobox(form,textvariable=self.diag,state='readonly',values=list(DIAG),width=25).pack(fill='x')
-        ttk.Label(form,text='选择预设时统一覆盖 H、场与 θ 输出。',style='Hint.TLabel',wraplength=290).pack(anchor='w',pady=5)
-        resource=ttk.LabelFrame(left,text='Slurm 资源 · 每例 1 MPI');resource.pack(fill='x',pady=12,padx=(0,12))
+        diag=ttk.Combobox(form,textvariable=self.diag,state='readonly',values=list(DIAG),width=25);diag.pack(fill='x')
+        Tooltip(diag,'预设将统一覆盖 H、场与 θ 输出。')
+        resource=ttk.Frame(form);resource.pack(fill='x',pady=(16,0))
+        heading=ttk.Frame(resource);heading.grid(row=0,column=0,columnspan=2,sticky='ew',pady=(0,6))
+        ttk.Label(heading,text='Slurm 资源',style='Section.TLabel').pack(side='left')
+        ttk.Label(heading,text='每例 1 MPI',style='Hint.TLabel').pack(side='right')
         self.resource_vars={}
         for i,(key,label,value) in enumerate([('partition','分区',os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31')),('threads','OMP 线程','16'),('memory_gb','内存 / GB','80'),('hours','时限 / 小时','24'),('parallel','最大并发','8')]):
-            ttk.Label(resource,text=label).grid(row=i,column=0,sticky='w',pady=5)
+            ttk.Label(resource,text=label).grid(row=i+1,column=0,sticky='w',pady=5)
             var=tk.StringVar(value=value);self.resource_vars[key]=var
-            ttk.Entry(resource,textvariable=var,width=13).grid(row=i,column=1,sticky='ew',padx=(10,0))
+            ttk.Entry(resource,textvariable=var,width=13).grid(row=i+1,column=1,sticky='ew',padx=(12,0),pady=3)
         resource.columnconfigure(1,weight=1)
+        input_heading=ttk.Label(right,text='input.cgyro',style='Section.TLabel');input_heading.pack(anchor='w',pady=(0,8))
+        Tooltip(input_heading,'可编辑完整输入；生成时叠加固定值和扫描值。')
         toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,5))
-        self.button(toolbar,'读入 input.cgyro',self.load_input)
-        self.button(toolbar,'固定参数…',self.parameter_browser)
-        self.button(toolbar,'预览扫描组合',self.preview_scan)
-        self.button(toolbar,'附加 input 文件',self.add_auxiliary)
+        Tooltip(self.button(toolbar,'打开输入',self.load_input),'读入 input.cgyro。')
+        self.button(toolbar,'固定参数',self.parameter_browser)
+        self.button(toolbar,'预览组合',self.preview_scan)
+        Tooltip(self.button(toolbar,'附加文件',self.add_auxiliary),'附加 input.gacode 等输入文件。')
         from official import templates
         self.template_paths={p.parent.name:p for p in templates()};self.template=tk.StringVar(value='reg01')
         row=FlowRow(right);row.pack(fill='x')
-        ttk.Combobox(row,textvariable=self.template,values=list(self.template_paths),state='readonly',width=10).pack(side='left',padx=(0,8))
-        self.button(row,'加载 GACODE 模板',self.apply_template)
-        self.button(row,'保存扫描配置',self.save_scan_config)
-        self.button(row,'载入扫描配置',self.load_scan_config)
-        self.fixed_hint=tk.StringVar(value='固定参数：未覆盖；其余值沿用输入。')
-        ttk.Label(right,textvariable=self.fixed_hint,style='Hint.TLabel',wraplength=550).pack(anchor='w',pady=(8,3))
-        self.aux_label=ttk.Label(right,text='附属输入：无',style='Hint.TLabel');self.aux_label.pack(anchor='w')
-        ttk.Label(right,text='完整 input.cgyro · 可编辑；生成时叠加所选固定值和扫描值',style='Hint.TLabel').pack(anchor='w',pady=8)
+        template=ttk.Combobox(row,textvariable=self.template,values=list(self.template_paths),state='readonly',width=10)
+        template.pack(side='left',padx=(0,8));Tooltip(template,'GACODE 模板')
+        self.button(row,'加载模板',self.apply_template)
+        self.button(row,'保存配置',self.save_scan_config)
+        self.button(row,'载入配置',self.load_scan_config)
+        self.fixed_hint=tk.StringVar(value='固定参数：无')
+        fixed=ttk.Label(right,textvariable=self.fixed_hint,style='Hint.TLabel',wraplength=550);fixed.pack(anchor='w',pady=(8,3))
+        Tooltip(fixed,lambda: '固定参数：'+(', '.join(f'{k}={v}' for k,v in self.fixed_parameters.items()) or '无')+'\n未设置的参数沿用输入。')
+        self.aux_label=ttk.Label(right,text='附属输入：无',style='Hint.TLabel',wraplength=550);self.aux_label.pack(anchor='w',pady=(0,8))
         wrap=ttk.Frame(right);wrap.pack(fill='both',expand=True)
-        self.input_text=tk.Text(wrap,wrap='none',font=('Consolas' if os.name=='nt' else 'DejaVu Sans Mono',10),undo=True,padx=12,pady=10)
+        self.input_text=tk.Text(wrap,wrap='none',font=('Consolas' if os.name=='nt' else 'DejaVu Sans Mono',-14),undo=True,padx=10,pady=8,borderwidth=0,highlightthickness=0,relief='flat')
         vs=ttk.Scrollbar(wrap,command=self.input_text.yview);hs=ttk.Scrollbar(wrap,orient='horizontal',command=self.input_text.xview)
         self.input_text.configure(yscrollcommand=vs.set,xscrollcommand=hs.set)
         vs.pack(side='right',fill='y');hs.pack(side='bottom',fill='x');self.input_text.pack(fill='both',expand=True)
@@ -152,7 +164,7 @@ class ScanUI:
         def remove():
             axis['linked'].remove(editor);editor.destroy()
             self._layout_linked(axis)
-        editor=ValueEditor(axis['container'],self,'SCALE_TRAP',remove);editor.pack(fill='x',pady=(16,0));axis['linked'].append(editor)
+        editor=ValueEditor(axis['container'],self,'SCALE_TRAP',remove);editor.pack(fill='x',pady=(10,0));axis['linked'].append(editor)
         if spec:editor.load(spec)
         self._layout_linked(axis)
         return editor
@@ -184,26 +196,33 @@ class ScanUI:
 
     def update_fixed_hint(self):
         text=', '.join(f'{k}={v}' for k,v in self.fixed_parameters.items())
-        self.fixed_hint.set('固定参数：'+(text if len(text)<160 else text[:155]+'…') if text else '固定参数：未覆盖；其余值沿用输入。')
+        self.fixed_hint.set('固定参数：'+(text if len(text)<160 else text[:155]+'…') if text else '固定参数：无')
 
     def parameter_browser(self,select=None):
         fields,source=self.parameter_source()
-        win=tk.Toplevel(self);self.scan_parameter_window=win;win.title('选择扫描参数' if select else '固定计算参数');win.geometry('940x660');win.transient(self)
+        win=tk.Toplevel(self);self.scan_parameter_window=win;win.title('选择扫描参数' if select else '固定参数');win.geometry('940x660');win.transient(self)
         body=ttk.Frame(win,padding=18);body.pack(fill='both',expand=True)
         search=tk.StringVar();group=tk.StringVar(value='全部参数')
         row=ttk.Frame(body);row.pack(fill='x',pady=(0,10))
-        ttk.Entry(row,textvariable=search).pack(side='left',fill='x',expand=True,padx=(0,10))
+        ttk.Label(row,text='搜索').pack(side='left',padx=(0,8))
+        search_entry=ttk.Entry(row,textvariable=search);search_entry.pack(side='left',fill='x',expand=True,padx=(0,10))
+        Tooltip(search_entry,'搜索参数名或中文含义。')
         ttk.Combobox(row,textvariable=group,values=list(sp.GROUPS),state='readonly',width=19).pack(side='left')
-        ttk.Label(body,text='搜索参数名或中文。未设置的参数沿用输入；修改固定值不改写原始文件。',style='Hint.TLabel').pack(anchor='w',pady=(0,8))
         table=self.table(body,['name','label','original','override'],[210,230,130,130],['参数','含义','输入 / 默认值','固定值'])
-        note=tk.StringVar(value='选择参数查看取值要求。')
-        ttk.Label(body,textvariable=note,wraplength=860,style='Hint.TLabel',justify='left').pack(anchor='w',pady=12)
+        for key in ('name','label'):table.column(key,anchor='w')
+        for key in ('original','override'):table.column(key,anchor='e')
+        Tooltip(table,'未设置的参数沿用输入；固定值不改写原始文件。')
+        note=tk.StringVar(value='')
+        ttk.Label(body,textvariable=note,wraplength=860,style='Hint.TLabel',justify='left').pack(anchor='w',pady=8)
         value=tk.StringVar();row=FlowRow(body);row.pack(fill='x')
-        if not select:ttk.Entry(row,textvariable=value,width=18).pack(side='left',padx=(0,12))
+        if not select:
+            ttk.Label(row,text='固定值').pack(side='left',padx=(0,8))
+            ttk.Entry(row,textvariable=value,width=18).pack(side='left',padx=(0,12))
         def refresh(*_):
             old=table.selection();table.delete(*table.get_children());query=search.get().lower()
             for name,spec in fields.items():
-                if sp.GROUPS[group.get()] not in ('all',spec['group']) or query not in (name+' '+spec['label']).lower():continue
+                searchable=name+' '+spec['label']+' '+self.i18n.tr(spec['label'])
+                if sp.GROUPS[group.get()] not in ('all',spec['group']) or query not in searchable.lower():continue
                 table.insert('','end',iid=name,values=[name,spec['label'],source[name],self.fixed_parameters.get(name,'沿用输入')])
             if old and table.exists(old[0]):table.selection_set(old[0])
         def chosen():
@@ -215,7 +234,7 @@ class ScanUI:
             name=chosen();spec=fields[name];value.set(str(self.fixed_parameters.get(name,source[name])))
             detail='整数' if spec['kind']=='int' else '实数'
             help_text=spec.get('help',[])
-            note.set(name+' · '+detail+(' · 大于零' if spec.get('positive') else '')+'\n'+(' '.join([help_text[0],help_text[-1]]) if help_text else spec['label']))
+            note.set(name+'：'+detail+('，大于零' if spec.get('positive') else '')+'\n'+('\n'.join([help_text[0],help_text[-1]]) if help_text else spec['label']))
         def apply():
             name=chosen()
             if select:select(name);win.destroy();return
@@ -235,16 +254,18 @@ class ScanUI:
         resolved=self.resolve_scan();points=resolved['points'];keys=list(dict.fromkeys(k for p in points for k in p))
         win=tk.Toplevel(self);self.scan_preview_window=win;win.title('扫描组合预览');win.geometry('1020x630');win.transient(self)
         frame=ttk.Frame(win,padding=18);frame.pack(fill='both',expand=True)
-        ttk.Label(frame,text=f"{len(points)} 个算例 · {len(resolved['definition']['axes'])} 个参数轴 + KY",style='Title.TLabel').pack(anchor='w')
-        ttk.Label(frame,text='联动参数按同一行配对。此表与生成输入使用同一套取值逻辑。',style='Hint.TLabel').pack(anchor='w',pady=10)
+        heading=ttk.Frame(frame);heading.pack(fill='x',pady=(0,12))
+        ttk.Label(heading,text=f"{len(points)} 个算例",style='Title.TLabel').pack(side='left')
+        ttk.Label(heading,text=f"{len(resolved['definition']['axes'])} 个独立轴 + KY",style='Hint.TLabel').pack(side='right')
         table=self.table(frame,['i']+keys,[65]+[130]*len(keys),['序号']+keys)
+        Tooltip(table,'联动参数按同一行配对。')
         for i,p in enumerate(points):table.insert('','end',values=[i+1]+[f'{p[k]:.10g}' for k in keys])
         def save():
             path=filedialog.asksaveasfilename(parent=win,defaultextension='.csv',filetypes=[('CSV','*.csv')])
             if path:
                 with open(path,'w',encoding='utf-8-sig',newline='') as f:
                     writer=csv.DictWriter(f,fieldnames=keys);writer.writeheader();writer.writerows(points)
-        row=FlowRow(frame);row.pack(fill='x',pady=12);self.button(row,'导出组合 CSV',save);self.button(row,'关闭',win.destroy)
+        row=FlowRow(frame);row.pack(fill='x',pady=(10,0));self.button(row,'导出 CSV',save);self.button(row,'关闭',win.destroy)
 
     def make_plan(self):
         self.resolve_scan()
@@ -293,7 +314,7 @@ class ScanUI:
         data=json.loads(Path(path).read_text(encoding='utf-8'))
         if data.get('type')!='cgyro-linear-scan' or data.get('schema')!=1:raise ValueError('不是受支持的扫描配置')
         sp.resolve(parse_input(data['input']),sp.parser_defaults(parser_path()),data['scan'],DIAG[data['diagnostics']])
-        self.set_scan_input(data['input']);self.auxiliary={};self.aux_label.configure(text='附属输入：无（如需剖面输入，请重新附加）')
+        self.set_scan_input(data['input']);self.auxiliary={};self.aux_label.configure(text='附属输入：无（剖面文件需重新附加）')
         self.scan_vars['name'].set(data['name']);self.diag.set(data['diagnostics']);self.restore_scan_definition(data['scan'])
         for key,value in data.get('resources',{}).items():
             if key in self.resource_vars:self.resource_vars[key].set(str(value))

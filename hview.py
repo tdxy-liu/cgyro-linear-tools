@@ -10,6 +10,7 @@ import numpy as np
 from core import DATA, HERE, dump
 import hreader
 from ui_layout import ScrollFrame, FlowRow
+from plot_style import CMAP, DEFAULTS, configure, finish, panel_size
 
 VIEWS={'幅角 + 对数幅值':'phase_amplitude','实部 + 虚部':'real_imag','四图对照':'all'}
 
@@ -56,7 +57,7 @@ def prepare(source,frame,theta,species,pixels):
 
 def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog'):
     # Same figure object is used in the Tk canvas and PDF/PNG export.
-    import plots  # common publication font/style configuration
+    configure()
     from matplotlib.figure import Figure
     from matplotlib.colors import Normalize,SymLogNorm
     from matplotlib.lines import Line2D
@@ -64,12 +65,12 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
     d=prepared['data'];panel=prepared['panel'];c=d['cfg'];meta=panel.case.meta
     modes=list(view) if isinstance(view,(list,tuple)) else ['phase','amplitude'] if view=='phase_amplitude' else ['real','imag'] if view=='real_imag' else ['phase','amplitude','real','imag']
     if not modes or not set(modes)<={'phase','amplitude','real','imag'}:raise ValueError('未知 H 响应分量')
-    fig=Figure(figsize=(12 if len(modes)>1 else 8,8 if len(modes)>2 else 5.5),dpi=100)
-    axes=np.asarray(fig.subplots(2 if len(modes)>2 else 1,2 if len(modes)>1 else 1)).ravel();fig.subplots_adjust(left=.08,right=.94,top=.78,bottom=.20,wspace=.36,hspace=.85)
+    fig=Figure(figsize=panel_size(2 if len(modes)>2 else 1,2 if len(modes)>1 else 1,report=True),dpi=DEFAULTS['figure_dpi'])
+    axes=np.asarray(fig.subplots(2 if len(modes)>2 else 1,2 if len(modes)>1 else 1)).ravel();fig.subplots_adjust(left=.18 if len(modes)==1 else .08,right=.88 if len(modes)==1 else .94,top=.75 if len(modes)==1 else .78,bottom=.30 if len(modes)==1 else .20,wspace=.36,hspace=.85)
     for unused in axes[len(modes):]:unused.set_visible(False)
     s=prepared['species'];species_name='电子' if c.get(f'Z_{s+1}',1)<0 else f'离子 {s+1}'
     fig.suptitle(species_name+r'  $R_s=H_{s,code}/\phi_{ref}$',x=.08,ha='left',y=.97,fontsize=16)
-    fig.text(.08,.85,f"ky={c['KY']:g}   {int(c['N_ENERGY'])} × {int(c['N_XI'])}   E_MAX={c['E_MAX']:g}   t={meta['t_end']:g}   θ={meta['theta']:.6g} rad   x=0",fontsize=10)
+    fig.text(.08,.85,f"ky={c['KY']:g}   {int(c['N_ENERGY'])} × {int(c['N_XI'])}   E_MAX={c['E_MAX']:g}   t={meta['t_end']:g}   θ={meta['theta']:.6g} rad   x=0",fontsize=10,va='top')
     z=panel.case.complex_image; cap=max(float(np.nanmax(abs(z.real))),float(np.nanmax(abs(z.imag))),1e-12)
     signed=SymLogNorm(linthresh=cap*.01,vmin=-cap,vmax=cap) if signed_scale=='symlog' else Normalize(-cap,cap)
     for ax,mode in zip(axes,modes):
@@ -77,8 +78,8 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
         elif mode=='amplitude':
             values=log10_amplitude(abs(z));finite=values[np.isfinite(values)]
             hi=float(np.ceil(finite.max())) if len(finite) else 0;lo=float(np.floor(finite.min())) if len(finite) else -1
-            norm=Normalize(min(lo,hi-1),hi);cmap='viridis';label=r'$\log_{10}|R_s|$'
-        else:values=z.real if mode=='real' else z.imag;norm=signed;cmap='RdBu_r';label=r'$\mathrm{Re}\,R_s$' if mode=='real' else r'$\mathrm{Im}\,R_s$'
+            norm=Normalize(min(lo,hi-1),hi);cmap=CMAP;label=r'$\log_{10}|R_s|$'
+        else:values=z.real if mode=='real' else z.imag;norm=signed;cmap=CMAP;label=r'$\mathrm{Re}\,R_s$' if mode=='real' else r'$\mathrm{Im}\,R_s$'
         im=draw_panel(ax,panel.case,0,c['E_MAX'],panel.coordinates,norm,values=values,cmap=cmap,node_alpha=.18)
         if phase_lines:add_phase_lines(ax,im,panel)
         ax.set(xlabel=r'$v_\parallel/v_{th,s}$',ylabel=r'$v_\perp/v_{th,s}$',title=label)
@@ -90,11 +91,11 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
             bar.set_ticks(ticks,labels=[f'{v:.3g}' for v in ticks]);bar.minorticks_off()
     handles=([Line2D([],[],c='#e5ac40',label=r'$+\pi/2$'),Line2D([],[],c='#54b7d2',ls='-.',label=r'$-\pi/2$')] if phase_lines else [])
     handles+=[Line2D([],[],c='#ce2684',ls='--',label='原几何俘获–通行边界')]
-    fig.legend(handles=handles,loc='lower left',bbox_to_anchor=(.07,.045),ncol=3,frameon=False,fontsize=9)
+    fig.legend(handles=handles,loc='lower left',bbox_to_anchor=(.07,.19 if len(modes)==1 else .065),ncol=2 if len(modes)==1 else 3,frameon=False,fontsize=9)
     note='先重建复响应再取幅角/幅值；白点为原节点。'
     if set(modes)&{'real','imag'}:note+=' 实虚部共用对称色标；'+('symlog 线性阈值=最大绝对值的 1%。' if signed_scale=='symlog' else '线性色标。')
     fig.text(.08,.02,note,fontsize=8)
-    return fig
+    return finish(fig,preserve_lines=True)
 
 class HExplorer:
     def __init__(self,app,parent):
@@ -152,7 +153,7 @@ class HExplorer:
             self.species_box.configure(values=values);self.species.set(next((v for s,v in zip(info['species'],values) if info['cfg'].get(f'Z_{s+1}')==-1),values[0]))
             text=f"{n} 个完整可读时刻\nt={info['time'][0]:g} … {info['time'][n-1]:g}\n{info['cfg']['N_ENERGY']} × {info['cfg']['N_XI']}"
             summary=info['summary']
-            if 'H_GiB' in summary:text+=f"\nH 文件 {summary['H_GiB']:.3f} GiB\nH: complex64 · 只读映射"
+            if 'H_GiB' in summary:text+=f"\nH 文件 {summary['H_GiB']:.3f} GiB\nH: complex64 / 只读映射"
             if summary.get('ignored_partial_H_bytes') or summary.get('ignored_partial_field_bytes'):text+='\n末尾未完整写入的帧已排除'
             self.summary.set(text)
             if self.pending_selection and self.pending_selection.get('source')==source:
@@ -189,7 +190,7 @@ class HExplorer:
         if not self.fig:raise ValueError('请先绘图')
         p=filedialog.asksaveasfilename(parent=self.app,defaultextension='.pdf',initialfile='CGYRO_H_slice.pdf',filetypes=[('PDF','*.pdf'),('PNG','*.png'),('SVG','*.svg')])
         if p:
-            self.fig.savefig(p,dpi=220,facecolor='white')
+            self.fig.savefig(p,dpi=DEFAULTS['export_dpi'],facecolor='white')
             dump(Path(p).with_suffix('.provenance.json'),dict(**self.provenance_record(),display=self.display_options,pixels=self.prepared['pixels']))
             self.app.status.set('已导出当前预览及来源信息：'+p)
 

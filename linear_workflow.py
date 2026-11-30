@@ -5,6 +5,7 @@ import hashlib
 import uuid
 import numpy as np
 from core import DATA, dump, parse_input, gen_config
+from plot_style import DEFAULTS
 
 # id, visible title, physical group, backend, required output family
 CATALOG = [
@@ -110,7 +111,7 @@ def generate(sources, keys, options):
             if not len(doc): return
             offset=len(book); book.insert_pdf(doc)
             inner=doc.get_toc()
-            toc.extend([[1, title+' · '+r[1], offset+r[2]] for r in inner] if inner else [[1,title,offset+1]])
+            toc.extend([[1, title+' / '+r[1], offset+r[2]] for r in inner] if inner else [[1,title,offset+1]])
     report_keys = [k for k in keys if ITEMS[k][3] == 'report']
     if report_keys:
         from diagnostics import load_result, summarize
@@ -136,8 +137,8 @@ def generate(sources, keys, options):
                 prepared=prepare(d['source'],int(options.get('frame',-1)),int(options.get('theta',0)),
                                  int(options.get('species',0)),int(options.get('pixels',512)))
                 fig=figure(prepared,view=slices,phase_lines=options.get('phase_lines',True),signed_scale=options.get('signed_scale','symlog'))
-                file=out/f'H_{index+1:03d}.pdf';fig.savefig(file,dpi=200);fig.clear()
-                append(file,label+' · H 响应')
+                file=out/f'H_{index+1:03d}.pdf';fig.savefig(file,dpi=DEFAULTS['export_dpi']);fig.clear()
+                append(file,label+' / H 响应')
                 npz=out/f'H_{index+1:03d}.npz';hreader.export_slice(npz,prepared['data']);data_files.append(str(npz))
         native=[k for k in keys if ITEMS[k][3]=='native']
         eligible=[k for k in native if d['caps'][ITEMS[k][4]]]
@@ -154,7 +155,7 @@ def generate(sources, keys, options):
     if not len(book): book.close(); raise ValueError('未生成图像：\n'+'\n'.join(warnings))
     book.set_toc(toc);book.set_metadata({'title':'CGYRO 线性诊断','author':'CGYRO Linear Tools'})
     book.save(out/'report.pdf',deflate=True);pages=len(book);book.close()
-    manifest=dict(id=rid,pages=pages,case_count=len(info),title=' · '.join(ITEMS[k][1] for k in keys),
+    manifest=dict(id=rid,pages=pages,case_count=len(info),title=' / '.join(ITEMS[k][1] for k in keys),
                   options=options,diagnostics=keys,warnings=warnings,sources=[d['source'] for d in info],data_files=data_files,kind='linear')
     dump(out/'report.json',manifest)
     # Keep intermediate diagnostics for provenance/data, but show their merged
@@ -164,7 +165,7 @@ def generate(sources, keys, options):
     return dict(manifest,path=str(out/'report.pdf'))
 
 
-def export_bundle(pages, destination, name, formats=('pdf',), dpi=200, include_data=False):
+def export_bundle(pages, destination, name, formats=('pdf',), dpi=DEFAULTS['export_dpi'], include_data=False):
     """Export selected, ordered pages into a fresh package; never touch raw runs."""
     import fitz
     import re

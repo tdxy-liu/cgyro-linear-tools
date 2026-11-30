@@ -33,12 +33,65 @@ def split_size(pane,initial,left_min=320,right_min=350):
     pane.bind('<Map>',lambda e:pane.after_idle(resize),add='+')
 
 
-def _theme_background(widget, fallback='#f5f7fb'):
+def _theme_background(widget, fallback='#fcfcfd'):
     top=widget.winfo_toplevel()
     theme=getattr(top,'_cgyro_theme',None)
     if isinstance(theme,dict) and theme.get('background'):
         return theme['background']
     return ttk.Style(widget).lookup('.','background') or fallback
+
+
+class ThinSeparator(tk.Canvas):
+    """A 0.5 logical-pixel divider instead of Tk's beveled separator."""
+    def __init__(self,parent,orient='horizontal',**kwargs):
+        self.orient=orient
+        super().__init__(parent,height=1,width=1,highlightthickness=0,borderwidth=0,
+                         background=_theme_background(parent),takefocus=False,**kwargs)
+        self.bind('<Configure>',self.draw)
+
+    def draw(self,event=None):
+        from ui_theme import HAIRLINE,THEMES
+        p=getattr(self._root(),'_cgyro_theme',{}).get('palette',THEMES['light'])
+        self.delete('all')
+        points=(0,0.5,self.winfo_width(),0.5) if self.orient=='horizontal' else (0.5,0,0.5,self.winfo_height())
+        self.create_line(*points,fill=p['border_subtle'],width=HAIRLINE)
+
+
+class Tooltip:
+    """On-demand help, also accessible from keyboard focus. No animation."""
+    def __init__(self,widget,text):
+        self.widget,self.text,self.window,self.pending=widget,text,None,None
+        for event in ('<Enter>','<FocusIn>'):widget.bind(event,self.schedule,add='+')
+        for event in ('<Leave>','<FocusOut>','<ButtonPress>','<Destroy>'):widget.bind(event,self.hide,add='+')
+
+    def schedule(self,event=None):
+        self.hide()
+        self.pending=self.widget.after(600,self.show)
+
+    def hide(self,event=None):
+        if self.pending:self.widget.after_cancel(self.pending);self.pending=None
+        if self.window:self.window.destroy();self.window=None
+
+    def show(self):
+        self.pending=None
+        if not self.widget.winfo_exists():return
+        text=self.text() if callable(self.text) else self.text
+        if not text:return
+        from ui_theme import THEMES,FONT_SMALL
+        p=getattr(self.widget._root(),'_cgyro_theme',{}).get('palette',THEMES['light'])
+        self.window=win=tk.Toplevel(self.widget);win.overrideredirect(True)
+        label=tk.Label(win,text=text,justify='left',wraplength=380,padx=10,pady=8,
+                       background=p['surface_alt'],foreground=p['fg'],borderwidth=0,
+                       font=(font_family(self.widget),FONT_SMALL))
+        label.pack();win.update_idletasks()
+        x=min(self.widget.winfo_rootx(),self.widget.winfo_screenwidth()-win.winfo_reqwidth()-12)
+        y=min(self.widget.winfo_rooty()+self.widget.winfo_height()+4,self.widget.winfo_screenheight()-win.winfo_reqheight()-12)
+        win.geometry(f'+{max(0,x)}+{max(0,y)}')
+
+
+def font_family(widget):
+    from tkinter import font
+    return font.nametofont('TkDefaultFont',root=widget).actual('family')
 
 
 class ScrollFrame(ttk.Frame):
@@ -93,7 +146,14 @@ class FlowRow(ttk.Frame):
         self.pending=None
         self.bind('<Configure>',self.schedule)
         self.bind('<Map>',self.schedule)
+        self._language_binding=self._root().bind('<<LanguageChanged>>',self.schedule,add='+')
+        self.bind('<Destroy>',self._release_language_binding,add='+')
         self.schedule()
+
+    def _release_language_binding(self,event):
+        if event.widget is self:
+            self._root().unbind('<<LanguageChanged>>',self._language_binding)
+            if self.pending is not None:self.after_cancel(self.pending)
 
     def schedule(self,event=None):
         if self.pending is None:self.pending=self.after_idle(self.layout)
