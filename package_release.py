@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='压缩顶部留白：标识、提交/绘图/导出导航、版本和设置合为一行，选中导航使用实色按钮；扫描参数和输入编辑区增加标题、边框及分隔；统一继承浅色/深色主题，恢复标题字体层级。')
+              notes='修复同轴联动参数添加后再移除留下空白的问题：移除最后一项或载入不含联动项的配置后，参数卡片、添加按钮和后续设置自动上移，滚动范围同步缩短。保留其余参数的取值与顺序。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)

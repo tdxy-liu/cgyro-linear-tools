@@ -101,7 +101,7 @@ class ScanUI:
         ttk.Label(form,text='0：只扫描 ky。不同轴独立组合；\n同轴联动参数逐项对应。',style='Hint.TLabel').pack(anchor='w',pady=7)
         for i,name in enumerate(['N_ENERGY','N_XI','NU_EE']):
             box=ttk.LabelFrame(form,text=f'参数轴 {i+1}');main=ValueEditor(box,self,name);main.pack(fill='x')
-            linked=ttk.Frame(box);linked.pack(fill='x')
+            linked=ttk.Frame(box)
             ttk.Button(box,text='＋ 同轴联动参数',command=lambda i=i:self.add_linked(i)).pack(anchor='w',pady=(10,0))
             self.axis_editors.append(dict(box=box,main=main,linked=[],container=linked))
         self.axis_anchor=ttk.Frame(form);self.axis_anchor.pack(fill='x')
@@ -149,10 +149,19 @@ class ScanUI:
 
     def add_linked(self,index,spec=None):
         axis=self.axis_editors[index]
-        def remove():axis['linked'].remove(editor);editor.destroy()
+        def remove():
+            axis['linked'].remove(editor);editor.destroy()
+            self._layout_linked(axis)
         editor=ValueEditor(axis['container'],self,'SCALE_TRAP',remove);editor.pack(fill='x',pady=(16,0));axis['linked'].append(editor)
         if spec:editor.load(spec)
+        self._layout_linked(axis)
         return editor
+
+    def _layout_linked(self,axis):
+        # Tk retains a frame's last requested height after its final child is destroyed.
+        # Keep empty containers out of the layout so the card and scroll region shrink.
+        if axis['linked']:axis['container'].pack(fill='x',after=axis['main'])
+        else:axis['container'].pack_forget()
 
     def scan_definition(self):
         axes=[]
@@ -166,6 +175,7 @@ class ScanUI:
         for axis in self.axis_editors:
             for e in axis['linked']:e.destroy()
             axis['linked']=[]
+            self._layout_linked(axis)
         for i,spec in enumerate(definition.get('axes',[])):
             self.axis_editors[i]['main'].load(spec)
             for link in spec.get('linked',[]):self.add_linked(i,link)
