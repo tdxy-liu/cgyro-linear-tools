@@ -21,6 +21,7 @@ from core import (DATA, HERE, BASELINE, connection, save_connection, test_connec
 from version import VERSION, APP_ID
 from workflow_ui import WorkflowUI
 from scan_ui import ScanUI
+from job_ui import JobUI
 
 STATUS = {'freq_stop': '频率停止', 'time_limit': '到时限', 'incomplete': '未完整结束',
           'unknown': '未知', 'prepared': '已生成', 'validated': '预检通过', 'submitted': '已提交'}
@@ -35,7 +36,7 @@ def open_file(path):
     else: subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-class Workbench(ScanUI, WorkflowUI, tk.Tk):
+class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f'CGYRO Linear Workbench {VERSION}')
@@ -60,7 +61,7 @@ class Workbench(ScanUI, WorkflowUI, tk.Tk):
         self.build_workflow()
         self.i18n.refresh()
         self.protocol('WM_DELETE_WINDOW', self.close)
-        self.after(100, self.poll)
+        self._poll_after=self.after(100, self.poll)
 
     def new_tab(self, text, scroll=False):
         frame = ttk.Frame(self.tabs, padding=8); self.tabs.add(frame, text=text)
@@ -159,29 +160,30 @@ class Workbench(ScanUI, WorkflowUI, tk.Tk):
         try: return fn()
         except Exception as e: messagebox.showerror('操作未完成', str(e), parent=self)
 
-    def run(self, title, fn, done=None):
+    def run(self, title, fn, done=None, on_error=None):
         if self.busy:
             messagebox.showinfo('正在处理', '请等待当前操作完成。', parent=self); return
         self.busy = True; self.status.set(title); self.progress.pack(side='right'); self.progress.start(50)
         self.history.append(title+' / 开始')
         def work():
             try: self.events.put((True, title, fn(), done))
-            except Exception as e: self.events.put((False, title, str(e), None))
+            except Exception as e: self.events.put((False, title, str(e), on_error))
         self.pool.submit(work)
 
     def poll(self):
         try:
             ok, title, value, done = self.events.get_nowait()
             if ok is None:
-                self.status.set(str(value));self.after(100,self.poll);return
+                self.status.set(str(value));self._poll_after=self.after(100,self.poll);return
             self.busy = False; self.progress.stop(); self.progress.pack_forget(); self.status.set(title + (' / 完成' if ok else ' / 失败'))
             self.history.append(title+(' / 完成' if ok else ' / 失败:'+str(value)))
             if ok:
                 self.refresh_projects(); self.refresh_reports()
                 if done: self.guard(lambda: done(value))
+            elif done: self.guard(lambda: done(value))
             else: messagebox.showerror(title, value, parent=self)
         except queue.Empty: pass
-        self.after(100, self.poll)
+        self._poll_after=self.after(100, self.poll)
 
     def text_dialog(self, title, value):
         p = self._cgyro_theme['palette']
@@ -241,46 +243,6 @@ class Workbench(ScanUI, WorkflowUI, tk.Tk):
     def show_result(self):
         ids = self.results.selection()
         if ids: self.text_dialog('算例来源与参数', self.rows[ids[0]])
-
-    def build_jobs(self):
-        p=self._cgyro_theme['palette']
-        bar=ttk.Frame(self.job_tab);bar.pack(fill='x',pady=(0,8))
-        self.button(bar,'刷新项目',self.refresh_projects)
-        self.button(bar,'打开项目目录',lambda:open_file(project(self.job_id())))
-        self.button(bar,'查看提交脚本',lambda:self.text_dialog('submit.sbatch',(project(self.job_id())/'submit.sbatch').read_text(encoding='utf-8')))
-        self.jobs=self.table(self.job_tab,['name','count','state','job','resource'],[300,80,110,150,300],['项目','算例数','状态','Slurm 作业号','每例资源 / 最大并发'])
-        self.jobs.bind('<<TreeviewSelect>>',lambda _:self.guard(self.show_project))
-        self.project_info=tk.Text(self.job_tab,height=7,wrap='word',font=(self.family,-14),background=p['surface'],foreground=p['fg'],relief='flat',highlightthickness=0,highlightbackground=p['border'],padx=12,pady=10,state='disabled');self.project_info.pack(fill='x',pady=12)
-        action=FlowRow(self.job_tab);action.pack(side='bottom',before=self.jobs.master,fill='x')
-        Tooltip(self.button(action,'预检',lambda:self.job_action('preflight')), '上传输入并执行 CGYRO 参数解析及 sbatch --test-only，不启动计算。')
-        self.button(action,'提交算例',lambda:self.job_action('submit'),True)
-        self.button(action,'检查作业状态',lambda:self.job_action('status'))
-        self.button(action,'下载并导入结果',lambda:self.job_action('download'))
-        self.download_diag=tk.BooleanVar(value=True);ttk.Checkbutton(action,text='包含末帧 H 与场历史',variable=self.download_diag).pack(side='left',padx=12)
-
-    def refresh_projects(self):
-        keep=self.jobs.selection();self.jobs.delete(*self.jobs.get_children())
-        for file in sorted((DATA/'projects').glob('*/manifest.json'),key=lambda p:p.stat().st_mtime,reverse=True):
-            m=read(file);r=m['resources'];self.jobs.insert('','end',iid=m['id'],values=[m['name'],len(m['cases']),STATUS.get(m['status'],m['status']),m.get('job_id','-'),f"1 MPI × {r['threads']} OMP / {r['memory_gb']} GB / 并发 {r['parallel']}"])
-        self.jobs.selection_set([k for k in keep if self.jobs.exists(k)])
-
-    def job_id(self):
-        ids=self.jobs.selection()
-        if len(ids)!=1:raise ValueError('请选择一个项目。')
-        return ids[0]
-
-    def show_project(self):
-        if len(self.jobs.selection())!=1:return
-        m=read(project(self.job_id())/'manifest.json')
-        text=f"{m['name']}  /  {len(m['cases'])} 个算例\n扫描轴：{json.dumps(m['axes'],ensure_ascii=False)}\n服务器目录：{m['remote_root']}\n连接：{m.get('connection',{}).get('mode','shenma')}  环境：{m['environment']}\n诊断：{m['diagnostics']}    输入已逐例通过本地 CGYRO 参数解析器。"
-        self.project_info.configure(state='normal');self.project_info.delete('1.0','end');self.project_info.insert('1.0',text);self.project_info.configure(state='disabled')
-
-    def job_action(self, action):
-        pid=self.job_id();m=read(project(pid)/'manifest.json');diag=self.download_diag.get()
-        if action=='submit' and m['status'] not in ('validated','submitted'):raise ValueError('请先对这批输入执行预检。')
-        def done(value):
-            self.refresh_results();self.show_project();self.text_dialog({'preflight':'预检结果','submit':'提交回执','status':'作业状态','download':'下载结果'}[action],value)
-        self.run({'preflight':'预检输入、环境和资源','submit':'提交 Slurm 数组','status':'读取队列与停止原因','download':'回收计算输出'}[action],lambda:remote(pid,action,diag),done)
 
     def build_environment(self):
         form=ttk.LabelFrame(self.env_tab,text='Linux 桌面与计算环境');form.pack(fill='x',pady=(0,15));cfg=connection();self.env_vars={}

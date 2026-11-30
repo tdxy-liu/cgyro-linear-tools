@@ -25,7 +25,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='修复计算环境加载后 Python 从 PATH 消失导致的预检与作业启动失败。保存完整预检错误，已有未提交项目可备份并更新启动脚本。')
+              notes='作业队列增加删除与回收站、逐算例状态表及简洁操作反馈。资源表单记忆设置，支持载入项目和修改未提交项目资源；修改后重新预检。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         assert len(tar.getmembers())==len(files)

@@ -69,7 +69,24 @@ def main(p):
     base=m.get('connection',{}).get('remote_base','/data/share/jinyue_liu/CGYRO/linear_workbench')
     assert root==Path(base)/m['id'] and root.is_absolute() and '..' not in root.parts
     slurm=Path(m.get('slurm_bin','/opt/gridview/slurm/bin'))
-    if action=='preflight':
+    if action=='resources':
+        assert m['status'] in ('prepared','validated') and not m.get('job_id'), 'Cannot change submitted project resources'
+        if not root.exists():output(dict(updated=True));return
+        assert not any((root/n).exists() for n in ('receipt.json','submit_intent.json')), 'Cannot change submitted project resources'
+        current=json.loads((root/'manifest.json').read_text(encoding='utf-8'))
+        assert current.get('status')!='submitted' and not current.get('job_id'), 'Cannot change submitted project resources'
+        for key in ('cases','parser_sha256','environment','auxiliary'):assert current.get(key)==m.get(key), 'Remote plan differs'
+        assert current['resources'] in (m['resources'],p['resources']), 'Remote resources changed; refresh the project'
+        script=root/'submit.sbatch';new=p['script'].encode('utf-8')
+        assert sha(script) in (p['previous_script_sha256'],hashlib.sha256(new).hexdigest()), 'Remote file differs: submit.sbatch'
+        backup=root/'resource-backups'/p['previous_script_sha256'];backup.mkdir(parents=True,exist_ok=True)
+        for name in ('manifest.json','submit.sbatch'):
+            if not (backup/name).exists():(backup/name).write_bytes((root/name).read_bytes())
+        for name in ('preflight.json','preflight_python','preflight_error.json'):(root/name).unlink(missing_ok=True)
+        current.update(resources=p['resources'],status='prepared');saved(root/'manifest.json',current)
+        temp=script.with_suffix('.tmp');temp.write_bytes(new);temp.replace(script)
+        output(dict(updated=True))
+    elif action=='preflight':
         root.mkdir(parents=True,exist_ok=True)
         install_preflight_files(root,p)
         env,python=load_environment(m['environment']); gacode=Path(env['GACODE_ROOT'])
@@ -86,7 +103,7 @@ def main(p):
         if test.returncode: raise RuntimeError(test.stdout+test.stderr)
         result=dict(passed=True,checked=len(checked),exe_sha256=sha(gacode/'cgyro/src/cgyro'),python_executable=python,scheduler_test=test.stdout+test.stderr)
         (root/'preflight_python').write_text(python+'\n')
-        saved(root/'preflight.json',result); output(result)
+        saved(root/'preflight.json',result); (root/'preflight_error.json').unlink(missing_ok=True); output(result)
     elif action=='submit':
         if (root/'receipt.json').exists(): output(json.loads((root/'receipt.json').read_text())); return
         assert (root/'preflight.json').exists(), 'Run preflight first'
@@ -107,12 +124,13 @@ def main(p):
             output(dict(receipt=receipt,unknown_submission=(root/'submit_intent.json').exists(),message='没有提交回执；若有提交意图记录，请核对队列，勿重复提交。')); return
         if action=='status':
             r=subprocess.run([str(slurm/'sacct'),'-j',job,'--parsable2','--noheader','--format=JobID,State,ExitCode,Elapsed'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True)
+            q=subprocess.run([str(slurm/'squeue'),'--array','--noheader','-j',job,'--format=%i|%T|%M|%R'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True)
             rows=[]
             for c in m['cases']:
                 run=latest_run(root,job,c['id']); info=(run/'out.cgyro.info').read_text(errors='replace') if (run/'out.cgyro.info').exists() else ''
                 lines=[s.strip() for s in info.splitlines() if s.strip().startswith('EXIT:')]
                 rows.append(dict(case=c['id'],run=str(run),exit=lines[-1] if lines else '未结束 / 未开始'))
-            output(dict(receipt=receipt,scheduler=r.stdout,stderr=r.stderr,cases=rows))
+            output(dict(receipt=receipt,scheduler=r.stdout,queue=q.stdout if q.returncode==0 else '',stderr=r.stderr,cases=rows))
         else:
             buf=io.BytesIO(); errors=[]
             with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:

@@ -382,6 +382,8 @@ class LanguageManager:
         columns = tuple(str(c) for c in widget.cget('columns'))
         # Explicit schemas: never translate a user case/project label or numeric cell.
         safe = {'state', 'resource'} if columns == ('name','count','state','job','resource') else set()
+        if columns == ('name','id','count','state','job','resource'): safe = {'state','resource'}
+        if columns == ('case','ky','ne','nxi','state','elapsed','reason'): safe = {'state','reason'}
         if columns == ('label','grid','ky','gamma','omega','status','data'): safe = {'status','data'}
         if columns == ('name','label','original','override'): safe = {'label','override'}
         if columns == ('title',): safe = {'title'}

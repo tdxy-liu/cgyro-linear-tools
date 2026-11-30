@@ -7,7 +7,7 @@ import os
 import tkinter as tk
 from tkinter import ttk,filedialog
 import scan_parameters as sp
-from core import BASELINE,parse_input,replace_input,parser_path,plan
+from core import BASELINE,parse_input,replace_input,parser_path,plan,load_resource_preferences,save_resource_preferences
 from ui_layout import ScrollFrame,FlowRow,Tooltip,split_size,ThinSeparator
 from ui_controls import MenuSelect,Disclosure,action_menu
 
@@ -124,10 +124,11 @@ class ScanUI:
         resource=self.resource_section.body
         heading=ttk.Frame(resource);heading.grid(row=0,column=0,columnspan=2,sticky='ew',pady=(0,6))
         ttk.Label(heading,text='每例 1 MPI',style='Hint.TLabel').pack(side='right')
-        self.resource_vars={}
-        for i,(key,label,value) in enumerate([('partition','分区',os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31')),('threads','OMP 线程','16'),('memory_gb','内存 / GB','80'),('hours','时限 / 小时','24'),('parallel','最大并发','8')]):
+        self.resource_vars={};self._resource_save_after=None;defaults=load_resource_preferences()
+        for i,(key,label) in enumerate([('partition','分区'),('threads','OMP 线程'),('memory_gb','内存 / GB'),('hours','时限 / 小时'),('parallel','最大并发')]):
             ttk.Label(resource,text=label).grid(row=i+1,column=0,sticky='w',pady=5)
-            var=tk.StringVar(value=value);self.resource_vars[key]=var
+            var=tk.StringVar(value=str(defaults[key]));self.resource_vars[key]=var
+            var.trace_add('write',self.resource_values_changed)
             ttk.Entry(resource,textvariable=var,width=13).grid(row=i+1,column=1,sticky='ew',padx=(12,0),pady=3)
         resource.columnconfigure(1,weight=1)
         toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,8))
@@ -275,9 +276,24 @@ class ScanUI:
         self.resolve_scan()
         spec=dict(name=self.scan_vars['name'].get(),input=self.input_text.get('1.0','end'),scan=self.scan_definition(),diagnostics=DIAG[self.diag.get()],resources={k:v.get() for k,v in self.resource_vars.items()},auxiliary=dict(self.auxiliary))
         def done(m):
+            self.set_resource_values(m['resources']);self.persist_resources()
             self.show_submit_queue();self.jobs.selection_set(m['id']);self.jobs.see(m['id']);self.show_project()
             self.status.set(f"已生成 {len(m['cases'])} 个独立算例；尚未提交")
         self.run('校验参数并生成扫描清单',lambda:plan(spec),done)
+
+    def resource_values_changed(self,*_):
+        if self._resource_save_after:self.after_cancel(self._resource_save_after)
+        self._resource_save_after=self.after(400,self.persist_resources)
+
+    def persist_resources(self):
+        if self._resource_save_after:self.after_cancel(self._resource_save_after)
+        self._resource_save_after=None
+        try:save_resource_preferences({k:v.get() for k,v in self.resource_vars.items()})
+        except ValueError:pass  # A partially typed number is not a saved configuration.
+
+    def set_resource_values(self,values):
+        for key,var in self.resource_vars.items():var.set(str(values[key]))
+        self.persist_resources()
 
     def set_scan_input(self,text):
         parse_input(text);self.input_text.delete('1.0','end');self.input_text.insert('1.0',text)
@@ -320,5 +336,4 @@ class ScanUI:
         sp.resolve(parse_input(data['input']),sp.parser_defaults(parser_path()),data['scan'],DIAG[data['diagnostics']])
         self.set_scan_input(data['input']);self.auxiliary={};self.aux_label.configure(text='附属输入：无（剖面文件需重新附加）')
         self.scan_vars['name'].set(data['name']);self.diag.set(data['diagnostics']);self.restore_scan_definition(data['scan'])
-        for key,value in data.get('resources',{}).items():
-            if key in self.resource_vars:self.resource_vars[key].set(str(value))
+        self.set_resource_values(dict({k:v.get() for k,v in self.resource_vars.items()},**data.get('resources',{})))

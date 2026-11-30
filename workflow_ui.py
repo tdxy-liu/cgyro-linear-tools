@@ -435,4 +435,6 @@ class WorkflowUI:
 
     def close(self):
         if self.busy:messagebox.showinfo('操作尚未结束','等待当前操作完成后再关闭。',parent=self);return
+        self.persist_resources()
+        if getattr(self,'_poll_after',None):self.after_cancel(self._poll_after)
         self.plot_preview.close();self.export_preview.close();self.pool.shutdown(wait=False);self.destroy()

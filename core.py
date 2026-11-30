@@ -13,6 +13,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import uuid
 import zipfile
 
@@ -136,6 +137,105 @@ def test_connection():
     script+='print(json.dumps(dict(host=socket.gethostname(),python=__import__("sys").version.split()[0],environment_exists=Path('+repr(cfg['environment'])+').is_file(),slurm_exists=Path('+repr(cfg['slurm_bin']+'/sbatch')+').is_file())))'
     return json.loads(execute_task(cfg,script,timeout=45))
 
+def resource_defaults():
+    partition=os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31')
+    return dict(partition=partition,threads=8 if partition=='tyhcnormal' else 16,
+                memory_gb=28 if partition=='tyhcnormal' else 80,hours=24,parallel=8)
+
+def validate_resources(values):
+    resources=dict(values)
+    if not re.fullmatch(r'[A-Za-z0-9_-]+',str(resources.get('partition',''))):raise ValueError('无效分区名')
+    for key,maximum in [('threads',128),('memory_gb',1024),('hours',168),('parallel',128)]:
+        try:value=float(resources[key])
+        except (KeyError,TypeError,ValueError):raise ValueError('无效资源配置：'+key)
+        if not math.isfinite(value) or not 1<=value<=maximum or int(value)!=value:raise ValueError('无效资源配置：'+key)
+        resources[key]=int(value)
+    return {key:resources[key] for key in resource_defaults()}
+
+def resource_profile():
+    cfg=connection()
+    return {k:cfg.get(k) for k in ('mode','ssh_host','ssh_port','remote_base','environment')}
+
+def load_resource_preferences():
+    profile=resource_profile();key=hashlib.sha256(json.dumps(profile,sort_keys=True).encode()).hexdigest()
+    path=DATA/'resource_preferences.json'
+    if path.exists():
+        try:
+            saved=read(path).get(key)
+            if saved:return validate_resources(saved)
+        except (ValueError,TypeError,AttributeError):pass
+    # Migrate an existing installation once, preferring the last submitted configuration.
+    candidates=[]
+    for path in (DATA/'projects').glob('*/manifest.json'):
+        try:
+            m=read(path);cfg=m.get('connection',{})
+            if any(cfg.get(k)!=profile.get(k) for k in profile):continue
+            if (path.parent/'deleted.json').exists():continue
+            first=path.parent/m['cases'][0]['id']/'input.cgyro'
+            candidates.append((m['status']=='submitted',first.stat().st_mtime,m['resources']))
+        except (OSError,ValueError,KeyError,IndexError):continue
+    return validate_resources(max(candidates,key=lambda x:x[:2])[2]) if candidates else resource_defaults()
+
+def save_resource_preferences(values):
+    values=validate_resources(values);path=DATA/'resource_preferences.json'
+    try:saved=read(path) if path.exists() else {}
+    except (ValueError,TypeError):saved={}
+    if not isinstance(saved,dict):saved={}
+    key=hashlib.sha256(json.dumps(resource_profile(),sort_keys=True).encode()).hexdigest()
+    saved[key]=values;dump(path,saved)
+    return values
+
+def delete_projects(ids,restore=False):
+    folders=[]
+    for pid in ids:
+        folder=project(pid)
+        if folder.resolve().parent!=(DATA/'projects').resolve():raise ValueError('无效项目目录')
+        if read(folder/'manifest.json')['id']!=pid:raise ValueError('无效项目 ID')
+        folders.append(folder)
+    for folder in folders:
+        marker=folder/'deleted.json'
+        if restore:marker.unlink(missing_ok=True)
+        else:dump(marker,dict(deleted_at=time.time()))
+    return len(folders)
+
+def project_configuration(pid):
+    folder=project(pid);m=read(folder/'manifest.json');source=folder/'source.cgyro'
+    text=(source if source.exists() else folder/m['cases'][0]['id']/'input.cgyro').read_text(encoding='utf-8')
+    definition=json.loads(json.dumps(m.get('scan_definition',{})))
+    if not definition:
+        definition=dict(ky=dict(mode='list',values=', '.join(map(str,m['axes'].get('KY',[m['cases'][0]['config']['KY']])))),
+                        axes=[dict(name=k,mode='list',values=', '.join(map(str,v))) for k,v in m['axes'].items() if k!='KY'],fixed={})
+    elif not source.exists():
+        # Old projects did not retain the original input. Restore their exact resolved values.
+        definition['ky']=dict(mode='list',values=', '.join(map(str,m['axes']['KY'])))
+        for axis in definition['axes']:
+            for item in [axis]+axis.get('linked',[]):
+                item.update(mode='list',values=', '.join(map(str,m['axes'][item['name']])))
+        if definition.get('scale_time_with_ky'):
+            first=m['cases'][0]['config'];factor=max(1,first['KY'])
+            text=replace_input(text,{k:first[k]*factor for k in ('DELTA_T','MAX_TIME')})
+    return dict(name=m['name'],input=text,scan=definition,diagnostics=m['diagnostics'],resources=m['resources'],
+                auxiliary={a['name']:str(folder/'auxiliary'/a['name']) for a in m.get('auxiliary',[])})
+
+def update_project_resources(pid,values):
+    folder=project(pid);m=read(folder/'manifest.json');values=validate_resources(values)
+    if m['status'] not in ('prepared','validated') or m.get('job_id') or (folder/'submit.json').exists():
+        raise ValueError('项目已提交，不能修改资源。')
+    if values==m['resources']:return m
+    updated=dict(m,resources=values,status='prepared');script=sbatch(updated)
+    payload=dict(root=m['remote_root'],manifest=m,action='resources',resources=values,
+                 script=script,previous_script_sha256=sha(folder/'submit.sbatch'))
+    task='PAYLOAD='+repr(payload)+'\n'+(HERE/'remote_agent.py').read_text(encoding='utf-8')
+    try:result=json.loads(execute_task(m.get('connection',connection()),task,timeout=60))
+    except Exception as error:
+        dump(folder/'resources_error.json',dict(error=str(error)));raise
+    if not result.get('updated'):raise ValueError('资源更新未完成')
+    backup=folder/'resource-backups'/uuid.uuid4().hex[:12];backup.mkdir(parents=True)
+    for name in ('manifest.json','submit.sbatch'):(backup/name).write_bytes((folder/name).read_bytes())
+    dump(folder/'manifest.json',updated);(folder/'submit.sbatch').write_text(script,encoding='utf-8',newline='\n')
+    for name in ('preflight.json','preflight_python','preflight_error.json','resources_error.json'):(folder/name).unlink(missing_ok=True)
+    return updated
+
 def plan(spec):
     text = spec['input']; original = parse_input(text)
     opts = spec.get('diagnostics','scalar')
@@ -149,12 +249,9 @@ def plan(spec):
         axes[k] = list(dict.fromkeys(numeric(x) for x in values))
     count = resolved['count'] if resolved else math.prod(len(v) for v in axes.values())
     if count > 2000: raise ValueError('单项目最多 2000 个算例，请拆分扫描')
-    resources = dict(partition=os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31'), threads=16, memory_gb=80, hours=24, parallel=8)
+    resources = resource_defaults()
     resources.update(spec.get('resources',{}))
-    if not re.fullmatch(r'[A-Za-z0-9_-]+', resources['partition']): raise ValueError('无效分区名')
-    for k, maximum in [('threads',128),('memory_gb',1024),('hours',168),('parallel',128)]:
-        if not 1 <= int(resources[k]) <= maximum or int(resources[k]) != float(resources[k]): raise ValueError('无效资源配置：'+k)
-        resources[k] = int(resources[k])
+    resources = validate_resources(resources)
     reserved={'H_PRINT_FLAG','FIELD_PRINT_FLAG','THETA_PLOT','HIPREC_FLAG'}
     if opts!='input' and reserved.intersection(axes):raise ValueError('诊断输出由界面选择统一设置，请勿同时把输出开关作为扫描轴')
     pid = uuid.uuid4().hex[:12]; folder = DATA/'projects'/pid; folder.mkdir(parents=True)
@@ -190,6 +287,7 @@ def plan(spec):
             m['scan_definition']=resolved['definition'];m['scan_reference']=resolved['reference']
             m['fixed_parameters']=resolved['fixed']
         dump(folder/'manifest.json',m)
+        (folder/'source.cgyro').write_text(text,encoding='utf-8',newline='\n')
         (folder/'submit.sbatch').write_text(sbatch(m),encoding='utf-8',newline='\n')
         (folder/'runner.py').write_bytes((HERE/'runner.py').read_bytes())
         return m
@@ -253,8 +351,9 @@ def remote(pid, action, diagnostics=False):
     try:
         data=execute_task(m.get('connection',connection()),task,timeout=600)
     except Exception as error:
-        if action=='preflight':dump(folder/'preflight_error.json',dict(error=str(error)))
+        dump(folder/(action+'_error.json'),dict(error=str(error)))
         raise
+    (folder/(action+'_error.json')).unlink(missing_ok=True)
     if action=='download':
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             dest=folder/'downloads'/uuid.uuid4().hex[:12]; dest.mkdir(parents=True)

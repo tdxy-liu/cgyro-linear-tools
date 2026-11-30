@@ -654,9 +654,92 @@
     "更多": "More",
     "打开": "Open",
     "筛选诊断": "Filter diagnostics",
-    "筛选": "Filter"
+    "筛选": "Filter",
+    "请选择一个项目": "Select a project",
+    "项目 ID": "Project ID",
+    "修改资源": "Edit resources",
+    "删除项目": "Delete projects",
+    "回收站": "Trash",
+    "项目详情": "Project details",
+    "操作日志": "Operation log",
+    "尚未预检": "Not checked",
+    "恢复项目": "Restore projects",
+    "暂无操作记录": "No operations recorded",
+    "修改项目资源": "Edit project resources",
+    "保存后需重新预检": "Preflight is required after saving",
+    "保存资源": "Save resources",
+    "资源已更新，请重新预检": "Resources updated; run preflight again",
+    "项目已提交，不能修改资源。": "Submitted project resources cannot be changed.",
+    "无效项目目录": "Invalid project directory",
+    "资源更新未完成": "Resource update did not complete",
+    "已载入项目配置，生成扫描将创建新项目": "Project configuration loaded; Generate scan creates a new project",
+    "停止原因 / 排队原因": "Stop / queue reason",
+    "用时": "Elapsed",
+    "检查输入、计算环境和资源，不启动计算。": "Check input, environment and resources without starting jobs.",
+    "排队中": "Queued",
+    "运行中": "Running",
+    "正在结束": "Completing",
+    "已完成": "Completed",
+    "失败": "Failed",
+    "已取消": "Cancelled",
+    "调度超时": "Scheduler time limit",
+    "内存不足": "Out of memory",
+    "节点故障": "Node failure",
+    "被抢占": "Preempted",
+    "已暂停": "Suspended",
+    "重新排队": "Requeued",
+    "待查询": "Awaiting query",
+    "未提交": "Not submitted",
+    "等待资源": "Waiting for resources",
+    "等待调度": "Waiting for priority",
+    "等待依赖作业": "Waiting for dependency",
+    "频率收敛": "Frequency converged",
+    "达到模拟时限": "Simulation time limit",
+    "提交状态待核实": "Submission status unconfirmed",
+    "内存申请超过分区的每核限额，请修改资源后重新预检。": "Memory exceeds the partition limit per CPU. Edit resources and run preflight again.",
+    "计算环境加载失败，请检查环境脚本。": "Environment setup failed. Check the environment script.",
+    "连接超时，请检查服务器连接后重试。": "Connection timed out. Check the server connection and retry.",
+    "服务器认证失败，请检查连接凭据。": "Server authentication failed. Check your credentials.",
+    "服务器文件与当前项目不一致，请查看操作日志。": "Server files differ from the project. See the operation log.",
+    "操作未完成，请查看操作日志。": "Operation did not complete. See the operation log."
   },
   "templates": [
+    {
+      "source": "退出码 {code}",
+      "target": "Exit code {code}"
+    },
+    {
+      "source": "完成 {completed}/{total}",
+      "target": "Completed {completed}/{total}"
+    },
+    {
+      "source": "排队 {pending} / 运行 {running} / 完成 {completed} / 异常 {failed} / 待查 {unknown}",
+      "target": "Queued {pending} / Running {running} / Completed {completed} / Failed {failed} / Unknown {unknown}"
+    },
+    {
+      "source": "已恢复 {count} 个项目",
+      "target": "Restored {count} projects"
+    },
+    {
+      "source": "已删除 {count} 个项目，可从回收站恢复；服务器文件和作业保留",
+      "target": "Deleted {count} projects; restore from Trash. Server files and jobs are retained"
+    },
+    {
+      "source": "分区 {partition} / {threads} OMP / {memory} GB / {hours} 小时 / 最大并发 {parallel}",
+      "target": "Partition {partition} / {threads} OMP / {memory} GB / {hours} h / concurrency {parallel}"
+    },
+    {
+      "source": "已导入 {count} 个算例，跳过 {skipped} 个",
+      "target": "Imported {count} cases; skipped {skipped}"
+    },
+    {
+      "source": "已提交 {count} 个算例，作业号 {job}",
+      "target": "Submitted {count} cases; job {job}"
+    },
+    {
+      "source": "预检通过，{count} 个算例可提交",
+      "target": "Preflight passed; {count} cases ready to submit"
+    },
     {
       "source": "{name} / H 响应",
       "target": "{name} / H response"
