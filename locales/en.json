@@ -650,7 +650,11 @@
     "与 ZETA 的数值分别设置。": "Set separately from the value of ZETA.",
     "不是毫米或米。": "Not in millimeters or meters.",
     "与位置本身 ZMAG 不同。": "Distinct from the position itself, ZMAG.",
-    "原生开关仅对 PROFILE_MODEL=2 生效；工程本身的粒子密度闭合另行执行。": "The native switch applies only to PROFILE_MODEL=2; the project's own species-density closure is performed separately."
+    "原生开关仅对 PROFILE_MODEL=2 生效；工程本身的粒子密度闭合另行执行。": "The native switch applies only to PROFILE_MODEL=2; the project's own species-density closure is performed separately.",
+    "更多": "More",
+    "打开": "Open",
+    "筛选诊断": "Filter diagnostics",
+    "筛选": "Filter"
   },
   "templates": [
     {

@@ -222,8 +222,9 @@ class LanguageManager:
 
     def add_selector(self, parent):
         """Compact (about 90 px) language selector; geometry is caller-owned."""
+        from ui_controls import MenuSelect
         variable = tk.StringVar(master=self.app, value='中文' if self.language == 'zh' else 'English')
-        widget = ttk.Combobox(parent, textvariable=variable, values=('中文', 'English'),
+        widget = MenuSelect(parent, textvariable=variable, values=('中文', 'English'),
                               state='readonly', width=8)
         widget.bind('<<ComboboxSelected>>', lambda _: self.set_language('zh' if variable.get() == '中文' else 'en'))
         self._selectors.append((widget, variable))

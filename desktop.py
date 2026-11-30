@@ -13,6 +13,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, font
 from ui_fonts import gui_font_family
 from ui_layout import ScrollFrame, FlowRow, fit_window, split_size, ThinSeparator, Tooltip
+from ui_controls import MenuSelect, action_menu
 
 from core import (DATA, HERE, BASELINE, connection, save_connection, test_connection,
                   inventory, import_results, selected, plan, read, project, remote,
@@ -79,7 +80,7 @@ class Workbench(ScanUI, WorkflowUI, tk.Tk):
             '重点：大型 H 文件的按需读取、速度空间重建、相位 / 幅值 / 实虚部、未收敛诊断和报告。\n\n'
             'CGYRO-TGLF-scan：在 OMFIT 中管理物理扫描、输入与标量结果。本工具直接打开它生成的原生算例目录；不要求把大型 H 数组载入 OMFIT 项目。\n\n'
             'CGYRO plot tools：非线性绘图。此处借鉴其桌面交互、工作区与更新流程，保留独立应用身份及发布通道。'))
-        bar.add_cascade(label='帮助',menu=help_menu);self.configure(menu=bar)
+        bar.add_cascade(label='帮助',menu=help_menu);self.main_menu=bar
 
 
     def save_workspace(self):
@@ -285,7 +286,7 @@ class Workbench(ScanUI, WorkflowUI, tk.Tk):
         form=ttk.LabelFrame(self.env_tab,text='Linux 桌面与计算环境');form.pack(fill='x',pady=(0,15));cfg=connection();self.env_vars={}
         self.mode=tk.StringVar(value=next(k for k,v in MODES.items() if v==cfg['mode']))
         ttk.Label(form,text='运行方式').grid(row=0,column=0,sticky='w',pady=10)
-        ttk.Combobox(form,textvariable=self.mode,state='readonly',values=list(MODES),width=36).grid(row=0,column=1,sticky='w',padx=14)
+        MenuSelect(form,textvariable=self.mode,state='readonly',values=list(MODES),width=36).grid(row=0,column=1,sticky='w',padx=14)
         fields=[('ssh_host','SSH 主机 / 别名'),('ssh_port','SSH 端口'),('remote_base','服务器项目根目录'),('environment','CGYRO 环境脚本'),('slurm_bin','Slurm 程序目录'),('parser','本地 cgyro_parse.py'),('gacode_tools','GACODE 工具根目录')]
         for i,(key,label) in enumerate(fields,1):
             ttk.Label(form,text=label).grid(row=i,column=0,sticky='w',pady=10);var=tk.StringVar(value=str(cfg[key]));self.env_vars[key]=var

@@ -1,0 +1,12 @@
+{
+  "repository": "tdxy-liu/cgyro-plot-tools",
+  "tag": "v0.3.7",
+  "commit": "7d88b9a38c5e2848568f6bca54addfde0445c6f9",
+  "files": [
+    "cgyro_ui_paper.py",
+    "cgyro_ui_dropdown.py",
+    "cgyro_ui_language.py",
+    "UI_STYLE.md"
+  ],
+  "design_sha256": "fe2ab973dbdb270d6823c5368d56112a6f3060ac230c39bd9009df5e33bdd287"
+}

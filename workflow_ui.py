@@ -6,7 +6,9 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from core import DATA, dump, read, inventory
 from version import VERSION, APP_ID
-from ui_layout import ScrollFrame, FlowRow, ThinSeparator, Tooltip
+from ui_layout import ScrollFrame, FlowRow, ThinSeparator, Tooltip, split_size
+from ui_controls import MenuSelect, EditableSelect, Disclosure, action_menu
+from ui_dropdown import attach_action_menu
 from linear_workflow import CATALOG, availability, generate, export_bundle
 
 
@@ -16,7 +18,7 @@ class PDFPreview(ttk.Frame):
         super().__init__(parent,style='Card.TFrame')
         self.doc=None;self.path=None;self.page=0;self.pending=None;self.image=None
         self.palette=parent.winfo_toplevel()._cgyro_theme['palette']
-        self.canvas=tk.Canvas(self,background=self.palette['surface_alt'],highlightthickness=0)
+        self.canvas=tk.Canvas(self,background=self.palette.get('page',self.palette['surface']),highlightthickness=0)
         self.canvas.pack(fill='both',expand=True)
         nav=ttk.Frame(self,padding=(12,8),style='Card.TFrame');nav.pack(fill='x')
         ttk.Button(nav,text='‹',width=3,command=lambda:self.turn(-1)).pack(side='left')
@@ -44,7 +46,7 @@ class PDFPreview(ttk.Frame):
         self.pending=None;self.canvas.delete('all')
         w=max(1,self.canvas.winfo_width());h=max(1,self.canvas.winfo_height())
         if not self.doc:
-            self.canvas.create_text(w/2,h/2-20,text='图像预览',fill=self.palette['fg'],font=(self.winfo_toplevel().family,-18,'bold'))
+            self.canvas.create_text(w/2,h/2-20,text='图像预览',fill=self.palette['fg'],font=(self.winfo_toplevel().family,-16,'bold'))
             self.canvas.create_text(w/2,h/2+20,text='尚未绘制图像',fill=self.palette['muted'],font=(self.winfo_toplevel().family,-14))
             return
         if w<50 or h<50:return
@@ -61,18 +63,19 @@ class WorkflowUI:
     def build_workflow(self):
         p=self._cgyro_theme['palette']
         style=ttk.Style(self)
-        head=ttk.Frame(self,padding=(16,6));head.pack(fill='x')
-        ttk.Label(head,text='CGYRO Linear',font=(self.family,-14,'bold'),foreground=p['accent_dark']).pack(side='left',padx=(0,24))
+        head=ttk.Frame(self,padding=(20,8));head.pack(fill='x')
+        ttk.Label(head,text='CGYRO Linear',font=(self.family,-16,'bold'),foreground=p['fg']).pack(side='left',padx=(0,24))
         self.navigation=tk.IntVar(value=0)
         self.navigation_buttons=[]
         for i,label in enumerate(['01  提交','02  绘图','03  导出']):
             button=ttk.Radiobutton(head,text=label,variable=self.navigation,value=i,style='PrimaryNav.Toolbutton',
                                    command=lambda i=i:self.tabs.select(i))
             button.pack(side='left',padx=(0,4));self.navigation_buttons.append(button)
-        ttk.Button(head,text='设置',style='Compact.TButton',command=self.open_settings).pack(side='right')
+        more=ttk.Menubutton(head,text='更多');attach_action_menu(more,self.main_menu);more.pack(side='right')
+        ttk.Button(head,text='设置',style='Compact.TButton',command=self.open_settings).pack(side='right',padx=(0,8))
         self.language_selector=self.i18n.add_selector(head)
         self.language_selector.pack(side='right',padx=(8,12))
-        self.runtime=ttk.Label(head,text=f'v{VERSION}',style='Hint.TLabel');self.runtime.pack(side='right',padx=12)
+        self.runtime=ttk.Label(head,text=f'v{VERSION}',style='Hint.TLabel');self.runtime.pack_forget()
         ThinSeparator(self).pack(fill='x')
         self.tabs=ttk.Notebook(self,style='Workflow.TNotebook');self.tabs.pack(fill='both',expand=True,padx=12,pady=(6,0))
         self.submit_page=self.new_tab('01  提交')
@@ -96,19 +99,19 @@ class WorkflowUI:
         return ScrollFrame(parent,width=width)
 
     def build_submit_page(self):
-        self.heading(self.submit_page,'线性算例提交','设置输入与扫描轴，检查资源，再提交到计算服务器。')
-        row=ttk.Frame(self.submit_page);row.pack(fill='x',pady=(0,8))
+        row=self.heading(self.submit_page,'线性算例提交','')
+        ThinSeparator(self.submit_page).pack(fill='x',pady=(0,12))
         self.submit_mode=tk.StringVar(value='config')
+        ttk.Frame(row,width=20).pack(side='left')
         for text,value in [('算例配置','config'),('作业队列','jobs')]:
             ttk.Radiobutton(row,text=text,value=value,variable=self.submit_mode,style='Toolbutton',command=self.show_submit).pack(side='left',padx=(0,8))
-        self.button(row,'连接与计算环境',self.open_settings).pack(side='right')
         self.button(row,'生成扫描',self.make_plan,True).pack(side='right')
         area=ttk.Frame(self.submit_page);area.pack(fill='both',expand=True);area.rowconfigure(0,weight=1);area.columnconfigure(0,weight=1)
         self.scan_tab=ttk.Frame(area);self.job_tab=ttk.Frame(area)
         for f in [self.scan_tab,self.job_tab]:f.grid(row=0,column=0,sticky='nsew')
         self.build_scan();self.build_jobs();self.show_submit()
         p=self._cgyro_theme['palette']
-        self.input_text.configure(background=p['surface'],foreground=p['fg'],relief='flat',highlightthickness=0,highlightbackground=p['border'])
+        self.input_text.configure(background=p.get('page',p['surface']),foreground=p['fg'],relief='flat',highlightthickness=0,highlightbackground=p['border'])
 
     def show_submit(self):
         (self.scan_tab if self.submit_mode.get()=='config' else self.job_tab).tkraise()
@@ -117,36 +120,44 @@ class WorkflowUI:
         self.submit_mode.set('jobs');self.show_submit();self.tabs.select(self.submit_page)
 
     def build_plot_page(self):
-        self.heading(self.plot_page,'线性诊断','选择算例和诊断内容，在右侧预览结果。')
+        bar=self.heading(self.plot_page,'线性诊断','')
+        self.button(bar,'算例库…',self.open_library).pack(side='right')
+        self.button(bar,'绘制',self.draw_selected,True).pack(side='right')
+        ThinSeparator(self.plot_page).pack(fill='x',pady=(0,12))
         row=ttk.Frame(self.plot_page);row.pack(fill='x',pady=(0,8))
         self.source=tk.StringVar();self.sources=[];self.source_info=[]
         ttk.Entry(row,textvariable=self.source).pack(side='left',fill='x',expand=True,padx=(0,8))
         self.button(row,'读取',self.read_source)
-        self.button(row,'目录…',lambda:self.browse_source(True))
-        self.button(row,'NPZ…',lambda:self.browse_source(False))
-        self.button(row,'算例库…',self.open_library)
+        action_menu(row,[('目录…',lambda:self.browse_source(True)),('NPZ…',lambda:self.browse_source(False))],text='打开',guard=self.guard).pack(side='left')
         self.source_hint=tk.StringVar(value='未读取算例')
         ttk.Label(self.plot_page,textvariable=self.source_hint,style='Hint.TLabel').pack(anchor='w',pady=(0,8))
-        content=ttk.Frame(self.plot_page);content.pack(fill='both',expand=True)
-        content.columnconfigure(1,weight=1);content.rowconfigure(0,weight=1)
-        side=ttk.Frame(content,width=300);side.grid(row=0,column=0,sticky='ns',padx=(0,18));side.grid_propagate(False)
-        ThinSeparator(content,orient='vertical').grid(row=0,column=0,sticky='nse',padx=(0,8))
+        content=ttk.Panedwindow(self.plot_page,orient='horizontal');content.pack(fill='both',expand=True)
+        side=ttk.Frame(content,width=300,padding=(0,0,12,0))
+        content.add(side,weight=0)
         side.rowconfigure(1,weight=1);side.columnconfigure(0,weight=1)
         bar=ttk.Frame(side);bar.grid(row=0,column=0,sticky='ew',pady=(0,6))
         ttk.Label(bar,text='诊断内容',style='Section.TLabel').pack(side='left')
         self.button(bar,'清空',lambda:[v.set(False) for v in self.plot_choices.values()]).pack(side='right')
-        choices=self.scroll(side,width=286);choices.grid(row=1,column=0,sticky='nsew')
-        self.plot_choices={};self.plot_checks={};self.capabilities={}
+        self.diagnostic_search=tk.StringVar()
+        searchrow=ttk.Frame(side);searchrow.grid(row=1,column=0,sticky='ew',pady=(0,8))
+        ttk.Label(searchrow,text='筛选',style='Hint.TLabel').pack(side='left',padx=(0,8))
+        search=ttk.Entry(searchrow,textvariable=self.diagnostic_search)
+        search.pack(side='left',fill='x',expand=True);Tooltip(search,'筛选诊断')
+        self.diagnostic_search.trace_add('write',lambda *_:self.filter_diagnostics())
+        side.rowconfigure(1,weight=0);side.rowconfigure(2,weight=1)
+        choices=self.scroll(side,width=286);choices.grid(row=2,column=0,sticky='nsew')
+        self.plot_choices={};self.plot_checks={};self.capabilities={};self.diagnostic_sections={};self.diagnostic_titles={}
         group=None
         sections=['速度空间','频率与收敛','模结构与场','几何与数值']
         ordered=sorted(CATALOG,key=lambda item:sections.index(item[2]))
         for key,title,section,backend,need in ordered:
             if section!=group:
                 group=section
-                ttk.Label(choices.body,text=section,style='Section.TLabel').pack(anchor='w',pady=(16,4))
+                holder=Disclosure(choices.body,section,expanded=True);holder.pack(fill='x',pady=(0,8))
+                self.diagnostic_sections[section]=holder
             var=tk.BooleanVar(value=False);self.plot_choices[key]=var
-            check=ttk.Checkbutton(choices.body,text=title,variable=var,state='disabled');check.pack(anchor='w',fill='x')
-            Tooltip(check,lambda k=key:self.option_help(k));self.plot_checks[key]=check
+            check=ttk.Checkbutton(holder.body,text=title,variable=var,state='disabled');check.pack(anchor='w',fill='x')
+            Tooltip(check,lambda k=key:self.option_help(k));self.plot_checks[key]=check;self.diagnostic_titles[key]=(title,section)
         self.option_message=tk.StringVar(value='读取数据后显示可用选项。')
         self.params={k:tk.StringVar(value=str(v)) for k,v in dict(frame=-1,theta=0,species=0,pixels=512,signed_scale='symlog',axis='KY',start=20,rank=2,train_fraction=.75,ref_ne=24,ref_nxi=48,ion_species=0,field=0,ie=0,w='0.5',memory_limit_mb=1024).items()}
         self.phase_lines=tk.BooleanVar(value=True);self.native_extra=tk.StringVar(value='{}')
@@ -156,13 +167,25 @@ class WorkflowUI:
             self.params[k].trace_add('write',lambda *_:self.update_parameter_summary())
         action=ttk.Frame(side);action.grid(row=3,column=0,sticky='ew')
         self.button(action,'绘图参数…',self.open_parameters)
-        self.button(action,'绘制',self.draw_selected,True)
         ttk.Label(side,textvariable=self.params_summary,wraplength=280,style='Hint.TLabel').grid(row=4,column=0,sticky='ew',pady=(8,0))
-        right=ttk.Frame(content);right.grid(row=0,column=1,sticky='nsew');right.columnconfigure(0,weight=1);right.rowconfigure(1,weight=1)
+        right=ttk.Frame(content,padding=(12,0,0,0));content.add(right,weight=1);split_size(content,310,270,400)
+        right.columnconfigure(0,weight=1);right.rowconfigure(1,weight=1)
         toolbar=ttk.Frame(right);toolbar.grid(row=0,column=0,sticky='ew',pady=(0,8))
         ttk.Label(toolbar,text='预览',style='Section.TLabel').pack(side='left')
         self.button(toolbar,'导出图页',lambda:self.tabs.select(self.export_page)).pack(side='right')
         self.plot_preview=PDFPreview(right);self.plot_preview.grid(row=1,column=0,sticky='nsew')
+
+    def filter_diagnostics(self):
+        query=self.diagnostic_search.get().strip().casefold()
+        for widget in self.plot_checks.values():widget.pack_forget()
+        for key,(title,section) in self.diagnostic_titles.items():
+            widget=self.plot_checks[key]
+            visible=not query or query in (title+' '+self.i18n.tr(title)+' '+key).casefold()
+            if visible:widget.pack(anchor='w',fill='x')
+            else:widget.pack_forget()
+        for section,holder in self.diagnostic_sections.items():
+            if query and any(self.plot_checks[k].winfo_manager() for k,(_,sec) in self.diagnostic_titles.items() if sec==section):
+                if not holder.expanded:holder.toggle()
 
     def option_help(self,key):
         cap=self.capabilities.get(key)
@@ -214,8 +237,8 @@ class WorkflowUI:
             frame=ttk.LabelFrame(scroll.body,text=title);frame.pack(fill='x',pady=(0,14));frame.columnconfigure(0,minsize=230);frame.columnconfigure(1,weight=1)
             for i,(key,label) in enumerate(fields):
                 ttk.Label(frame,text=label).grid(row=i,column=0,sticky='w',pady=6,padx=(0,16))
-                if key=='signed_scale':widget=ttk.Combobox(frame,textvariable=self.params[key],values=['symlog','linear'],state='readonly',width=14)
-                elif key=='axis':widget=ttk.Combobox(frame,textvariable=self.params[key],values=['KY','N_ENERGY','N_XI','NU_EE','SCALE_TRAP','BETAE_UNIT','E_MAX'],width=14)
+                if key=='signed_scale':widget=MenuSelect(frame,textvariable=self.params[key],values=['symlog','linear'],state='readonly',width=14)
+                elif key=='axis':widget=EditableSelect(frame,textvariable=self.params[key],values=['KY','N_ENERGY','N_XI','NU_EE','SCALE_TRAP','BETAE_UNIT','E_MAX'],width=14)
                 else:widget=ttk.Entry(frame,textvariable=self.params[key],width=14)
                 widget.grid(row=i,column=1,sticky='ew',pady=3)
         ttk.Checkbutton(scroll.body,text='叠加 +π/2 和 −π/2 等相位线',variable=self.phase_lines).pack(anchor='w',pady=8)
@@ -297,21 +320,19 @@ class WorkflowUI:
 
     def build_export_page(self):
         from plot_style import DEFAULTS as plot_defaults
-        self.heading(self.export_page,'导出图像与报告','选择图页、调整顺序，再导出 PDF、PNG、SVG 和诊断数据。')
-        content=ttk.Frame(self.export_page);content.pack(fill='both',expand=True)
-        content.columnconfigure(1,weight=1);content.rowconfigure(0,weight=1)
-        sidebar=ttk.Frame(content,width=350);sidebar.grid(row=0,column=0,sticky='nsew',padx=(0,18));sidebar.grid_propagate(False)
-        export_action=ttk.Frame(sidebar);export_action.pack(side='bottom',fill='x',pady=(12,0))
-        self.export_button=self.button(export_action,'导出所选图页',self.export_selected,True);self.export_button.pack(fill='x',expand=True)
+        bar=self.heading(self.export_page,'导出图像与报告','')
+        self.export_button=self.button(bar,'导出所选图页',self.export_selected,True);self.export_button.pack(side='right')
+        ThinSeparator(self.export_page).pack(fill='x',pady=(0,12))
+        content=ttk.Panedwindow(self.export_page,orient='horizontal');content.pack(fill='both',expand=True)
+        sidebar=ttk.Frame(content,width=350,padding=(0,0,12,0));content.add(sidebar,weight=0)
         scroll=self.scroll(sidebar,width=340);scroll.pack(fill='both',expand=True);left=scroll.body
         controls=FlowRow(left);controls.pack(fill='x',pady=(0,8))
-        self.button(controls,'刷新',self.refresh_reports);self.button(controls,'加入 PDF…',self.add_pdf)
-        self.button(controls,'全选',lambda:self.export_list.selection_set(self.export_list.get_children()))
+        self.button(controls,'加入 PDF…',self.add_pdf)
+        action_menu(controls,[('刷新',self.refresh_reports),('全选',lambda:self.export_list.selection_set(self.export_list.get_children())),('清空选择',lambda:self.export_list.selection_remove(self.export_list.selection()))],guard=self.guard).pack(side='left')
         self.export_list=self.table(left,['title'],[300],['图页']);self.export_list.configure(height=5);Tooltip(self.export_list,'按列表顺序导出；Ctrl / Shift 多选。');self.export_items={};self.added_pdfs=[]
         self.export_list.bind('<<TreeviewSelect>>',lambda _:self.guard(self.preview_export_selection))
         row=FlowRow(left);row.pack(fill='x',pady=8)
         self.button(row,'上移',lambda:self.move_export(-1));self.button(row,'下移',lambda:self.move_export(1))
-        self.button(row,'清空选择',lambda:self.export_list.selection_remove(self.export_list.selection()))
         self.export_count=tk.StringVar(value='尚未选择图页');ttk.Label(left,textvariable=self.export_count,style='Hint.TLabel').pack(anchor='w',pady=(0,8))
         box=ttk.LabelFrame(left,text='导出设置');box.pack(fill='x')
         self.export_formats={k:tk.BooleanVar(value=k=='pdf') for k in ['pdf','png','svg']}
@@ -319,13 +340,13 @@ class WorkflowUI:
         for k,v in self.export_formats.items():ttk.Checkbutton(row,text=k.upper(),variable=v).pack(side='left',padx=(0,10))
         self.export_data=tk.BooleanVar(value=True);ttk.Checkbutton(box,text='附带 CSV / NPZ 数据',variable=self.export_data).pack(anchor='w')
         self.export_dpi=tk.StringVar(value=str(plot_defaults['export_dpi']));row=ttk.Frame(box);row.pack(fill='x',pady=5)
-        ttk.Label(row,text='PNG DPI').pack(side='left');ttk.Combobox(row,textvariable=self.export_dpi,values=['100','150','200','300','600'],width=6).pack(side='right')
+        ttk.Label(row,text='PNG DPI').pack(side='left');EditableSelect(row,textvariable=self.export_dpi,values=['100','150','200','300','600'],width=6).pack(side='right')
         self.export_name=tk.StringVar(value='CGYRO_linear_'+datetime.now().strftime('%Y%m%d_%H%M%S'))
         ttk.Label(box,text='报告名称').pack(anchor='w',pady=(8,4));ttk.Entry(box,textvariable=self.export_name).pack(fill='x')
         self.export_dir=tk.StringVar(value=str(DATA/'exports'))
         ttk.Label(box,text='保存目录').pack(anchor='w',pady=(10,4));ttk.Entry(box,textvariable=self.export_dir).pack(fill='x')
         self.button(box,'更改目录…',self.choose_export_dir).pack(anchor='w',pady=8)
-        self.export_preview=PDFPreview(content);self.export_preview.grid(row=0,column=1,sticky='nsew')
+        self.export_preview=PDFPreview(content);content.add(self.export_preview,weight=1);split_size(content,370,330,400)
 
     def refresh_reports(self):
         if not hasattr(self,'export_list'):return

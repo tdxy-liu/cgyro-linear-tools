@@ -8,7 +8,8 @@ import tkinter as tk
 from tkinter import ttk,filedialog
 import scan_parameters as sp
 from core import BASELINE,parse_input,replace_input,parser_path,plan
-from ui_layout import ScrollFrame,FlowRow,Tooltip,split_size
+from ui_layout import ScrollFrame,FlowRow,Tooltip,split_size,ThinSeparator
+from ui_controls import MenuSelect,Disclosure,action_menu
 
 DIAG={'沿用输入 / 固定参数':'input','仅频率':'scalar','频率 + 场历史':'field','频率 + H + 场历史':'velocity'}
 
@@ -29,7 +30,7 @@ class ValueEditor(ttk.Frame):
             self.selector.pack(side='left',fill='x',expand=True)
         if removable:ttk.Button(head,text='移除',width=4,command=removable).pack(side='right')
         self.hint=tk.StringVar();ttk.Label(self,textvariable=self.hint,style='Hint.TLabel',wraplength=290).pack(anchor='w',pady=(4,4))
-        choice=ttk.Combobox(self,textvariable=self.mode,values=list(self.modes),state='readonly',width=22)
+        choice=MenuSelect(self,textvariable=self.mode,values=list(self.modes),state='readonly',width=22)
         choice.pack(fill='x');choice.bind('<<ComboboxSelected>>',lambda _:self.render_values())
         Tooltip(choice,lambda: {'list':'例：8, 10, 12 或 np.linspace(8, 12, 5)',
                                 'factor':'生成倍数后，乘以当前输入值。',
@@ -88,9 +89,9 @@ class ScanUI:
     def build_scan(self):
         self.auxiliary={};self.fixed_parameters={};self.axis_editors=[]
         outer=ttk.Panedwindow(self.scan_tab,orient='horizontal');outer.pack(fill='both',expand=True)
-        left_box=ttk.Frame(outer,padding=(0,6))
+        left_box=ttk.Frame(outer,padding=(0,0,8,0))
         scroll=ScrollFrame(left_box,width=335);scroll.pack(fill='both',expand=True)
-        left=scroll.body;right=ttk.Frame(outer,padding=(12,12))
+        left=scroll.body;right=ttk.Frame(outer,padding=(12,0,0,0))
         outer.add(left_box,weight=0);outer.add(right,weight=1);split_size(outer,365,335,420)
         form=ttk.Frame(left,padding=(0,0,0,8));form.pack(fill='x')
         self.scan_vars={'name':tk.StringVar(value='CGYRO_linear_scan')}
@@ -100,7 +101,7 @@ class ScanUI:
         row=ttk.Frame(form);row.pack(fill='x')
         ttk.Label(row,text='独立参数轴',style='Section.TLabel').pack(side='left')
         self.scan_dimensions=tk.StringVar(value='0')
-        cb=ttk.Combobox(row,textvariable=self.scan_dimensions,values=['0','1','2','3'],state='readonly',width=4)
+        cb=MenuSelect(row,textvariable=self.scan_dimensions,values=['0','1','2','3'],state='readonly',width=4)
         cb.pack(side='right');cb.bind('<<ComboboxSelected>>',lambda _:self.show_axes())
         Tooltip(cb,'0：仅扫描 KY。不同轴独立组合；同轴联动参数逐项对应。')
         for i,name in enumerate(['N_ENERGY','N_XI','NU_EE']):
@@ -116,11 +117,12 @@ class ScanUI:
         ttk.Checkbutton(form,text='ky > 1：步长与时长除以 ky',variable=self.scale_time).pack(anchor='w',pady=(12,0))
         ttk.Label(form,text='诊断输出',style='Section.TLabel').pack(anchor='w',pady=(14,5))
         self.diag=tk.StringVar(value='沿用输入 / 固定参数')
-        diag=ttk.Combobox(form,textvariable=self.diag,state='readonly',values=list(DIAG),width=25);diag.pack(fill='x')
+        diag=MenuSelect(form,textvariable=self.diag,state='readonly',values=list(DIAG),width=25);diag.pack(fill='x')
         Tooltip(diag,'预设将统一覆盖 H、场与 θ 输出。')
-        resource=ttk.Frame(form);resource.pack(fill='x',pady=(16,0))
+        ThinSeparator(form).pack(fill='x',pady=(16,8))
+        self.resource_section=Disclosure(form,'Slurm 资源',expanded=False);self.resource_section.pack(fill='x')
+        resource=self.resource_section.body
         heading=ttk.Frame(resource);heading.grid(row=0,column=0,columnspan=2,sticky='ew',pady=(0,6))
-        ttk.Label(heading,text='Slurm 资源',style='Section.TLabel').pack(side='left')
         ttk.Label(heading,text='每例 1 MPI',style='Hint.TLabel').pack(side='right')
         self.resource_vars={}
         for i,(key,label,value) in enumerate([('partition','分区',os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31')),('threads','OMP 线程','16'),('memory_gb','内存 / GB','80'),('hours','时限 / 小时','24'),('parallel','最大并发','8')]):
@@ -128,21 +130,16 @@ class ScanUI:
             var=tk.StringVar(value=value);self.resource_vars[key]=var
             ttk.Entry(resource,textvariable=var,width=13).grid(row=i+1,column=1,sticky='ew',padx=(12,0),pady=3)
         resource.columnconfigure(1,weight=1)
-        input_heading=ttk.Label(right,text='input.cgyro',style='Section.TLabel');input_heading.pack(anchor='w',pady=(0,8))
-        Tooltip(input_heading,'可编辑完整输入；生成时叠加固定值和扫描值。')
-        toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,5))
+        toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,8))
+        ttk.Label(toolbar,text='input.cgyro',style='Section.TLabel').pack(side='left',padx=(0,12))
         Tooltip(self.button(toolbar,'打开输入',self.load_input),'读入 input.cgyro。')
         self.button(toolbar,'固定参数',self.parameter_browser)
         self.button(toolbar,'预览组合',self.preview_scan)
-        Tooltip(self.button(toolbar,'附加文件',self.add_auxiliary),'附加 input.gacode 等输入文件。')
         from official import templates
         self.template_paths={p.parent.name:p for p in templates()};self.template=tk.StringVar(value='reg01')
-        row=FlowRow(right);row.pack(fill='x')
-        template=ttk.Combobox(row,textvariable=self.template,values=list(self.template_paths),state='readonly',width=10)
-        template.pack(side='left',padx=(0,8));Tooltip(template,'GACODE 模板')
-        self.button(row,'加载模板',self.apply_template)
-        self.button(row,'保存配置',self.save_scan_config)
-        self.button(row,'载入配置',self.load_scan_config)
+        self.input_more=action_menu(toolbar,[('加载模板',self.template_dialog),('附加文件',self.add_auxiliary),
+                                             (None,None),('保存配置',self.save_scan_config),('载入配置',self.load_scan_config)],guard=self.guard)
+        self.input_more.pack(side='left')
         self.fixed_hint=tk.StringVar(value='固定参数：无')
         fixed=ttk.Label(right,textvariable=self.fixed_hint,style='Hint.TLabel',wraplength=550);fixed.pack(anchor='w',pady=(8,3))
         Tooltip(fixed,lambda: '固定参数：'+(', '.join(f'{k}={v}' for k,v in self.fixed_parameters.items()) or '无')+'\n未设置的参数沿用输入。')
@@ -153,6 +150,13 @@ class ScanUI:
         self.input_text.configure(yscrollcommand=vs.set,xscrollcommand=hs.set)
         vs.pack(side='right',fill='y');hs.pack(side='bottom',fill='x');self.input_text.pack(fill='both',expand=True)
         self.preset('em')
+
+    def template_dialog(self):
+        win=tk.Toplevel(self);win.title('加载模板');win.transient(self)
+        frame=ttk.Frame(win,padding=16);frame.pack(fill='both',expand=True)
+        ttk.Label(frame,text='GACODE 模板',style='Section.TLabel').pack(anchor='w',pady=(0,8))
+        MenuSelect(frame,textvariable=self.template,values=list(self.template_paths),width=24).pack(fill='x')
+        self.button(frame,'加载模板',lambda:(self.apply_template(),win.destroy()),True).pack(side='right',pady=(12,0))
 
     def show_axes(self):
         for i,axis in enumerate(self.axis_editors):
@@ -207,7 +211,7 @@ class ScanUI:
         ttk.Label(row,text='搜索').pack(side='left',padx=(0,8))
         search_entry=ttk.Entry(row,textvariable=search);search_entry.pack(side='left',fill='x',expand=True,padx=(0,10))
         Tooltip(search_entry,'搜索参数名或中文含义。')
-        ttk.Combobox(row,textvariable=group,values=list(sp.GROUPS),state='readonly',width=19).pack(side='left')
+        MenuSelect(row,textvariable=group,values=list(sp.GROUPS),state='readonly',width=19).pack(side='left')
         table=self.table(body,['name','label','original','override'],[210,230,130,130],['参数','含义','输入 / 默认值','固定值'])
         for key in ('name','label'):table.column(key,anchor='w')
         for key in ('original','override'):table.column(key,anchor='e')

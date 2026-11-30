@@ -1,15 +1,15 @@
-"""Flat desktop theme using Radix Colors' semantic scale.
+"""Paper-style desktop matching cgyro-plot-tools v0.3.7 and design.md.
 
-Slate 1–2: surfaces; 3–5: controls; 6–8: dividers/focus;
-Blue 9–10: actions; 11–12: text. No plot/data colors live here.
-Source: https://github.com/radix-ui/colors (MIT, bundled notice).
+The optional dark theme retains Radix Slate/Blue. Scientific plot styling is separate.
 """
 import os
 from tkinter import ttk, font
+from ui_paper import paper_palette, install_surfaces
+from ui_dropdown import install_popup_style
 
 FONT_SMALL = -12
 FONT_BODY = -14
-FONT_TITLE = -18
+FONT_TITLE = -16
 HAIRLINE = 0.5
 
 SCALES = {
@@ -40,44 +40,7 @@ def palette(mode):
                 scroll_thumb=s[6], scroll_hover=s[7], scroll_pressed=s[8])
 
 
-THEMES = {mode: palette(mode) for mode in SCALES}
-
-
-def _indicators(root, style, p):
-    """Antialiased 0.5 px outlines; avoid platform-dependent checkmark glyphs."""
-    from PIL import Image, ImageDraw, ImageTk
-    images = []
-    for kind in ('Check', 'Radio'):
-        variants = {}
-        for state in ('normal', 'selected', 'disabled', 'disabled_selected'):
-            scale, size = 4, 16
-            im = Image.new('RGB', (size*scale, size*scale), p['bg'])
-            draw = ImageDraw.Draw(im)
-            selected = 'selected' in state
-            disabled = 'disabled' in state
-            fill = p['disabled_bg'] if disabled else p['accent'] if selected else p['surface_alt']
-            outline = p['disabled_fg'] if disabled else p['accent'] if selected else p['border_strong']
-            box = (2*scale, 2*scale, 14*scale, 14*scale)
-            shape = draw.rectangle if kind == 'Check' else draw.ellipse
-            shape(box, fill=fill, outline=outline, width=int(HAIRLINE*scale))
-            if selected:
-                ink = p['disabled_fg'] if disabled else p['select_fg']
-                if kind == 'Check':
-                    draw.line([(4*scale,8*scale),(7*scale,11*scale),(12*scale,5*scale)], fill=ink, width=scale+1)
-                else:
-                    draw.ellipse((6*scale,6*scale,10*scale,10*scale), fill=ink)
-            photo = ImageTk.PhotoImage(im.resize((size,size),Image.Resampling.LANCZOS), master=root)
-            images.append(photo); variants[state] = photo
-        name = f'Flat.{kind}.indicator'
-        if name not in style.element_names():
-            style.element_create(name, 'image', variants['normal'],
-                                 ('disabled','selected',variants['disabled_selected']),
-                                 ('disabled',variants['disabled']), ('selected',variants['selected']), width=20, sticky='w')
-        widget = 'Checkbutton' if kind == 'Check' else 'Radiobutton'
-        style.layout('T'+widget, [(widget+'.padding', {'sticky':'nswe','children':[
-            (name, {'side':'left','sticky':'w'}),
-            (widget+'.label', {'side':'left','sticky':'nswe'})]})])
-    root._indicator_images = images
+THEMES = {'light': paper_palette(), 'dark': palette('dark')}
 
 
 def configure_theme(root, family, mode=None):
@@ -117,7 +80,7 @@ def configure_theme(root, family, mode=None):
     style.configure('Hint.TLabel',font=(family,FONT_SMALL),foreground=p['muted'])
     for name in ('TEntry','TCombobox','TSpinbox'):
         style.configure(name,padding=(9,6),borderwidth=0,relief='flat',
-                        background=p['surface_alt'],fieldbackground=p['surface_alt'],
+                        background=p['bg'],fieldbackground=p['bg'],
                         lightcolor=p['surface_alt'],darkcolor=p['surface_alt'],bordercolor=p['surface_alt'],
                         foreground=p['fg'],insertcolor=p['fg'],arrowsize=12,arrowcolor=p['muted'],
                         selectbackground=p['select_bg'],selectforeground=p['select_fg'])
@@ -125,34 +88,34 @@ def configure_theme(root, family, mode=None):
                   background=[('active',p['surface_hover'])],foreground=[('disabled',p['disabled_fg'])],
                   bordercolor=[('focus',p['accent_soft'])],lightcolor=[('focus',p['accent_soft'])],
                   darkcolor=[('focus',p['accent_soft'])],arrowcolor=[('disabled',p['disabled_fg'])])
-    for name in ('TButton','Compact.TButton','Accent.TButton','Toolbutton','PrimaryNav.Toolbutton'):
+    for name in ('TButton','TMenubutton','Compact.TButton','Accent.TButton','Disclosure.TButton','Toolbutton','PrimaryNav.Toolbutton'):
         primary = name == 'Accent.TButton'
-        bg = p['accent'] if primary else p['surface_alt']
-        fg = p['select_fg'] if primary else p['fg']
+        bg = p['surface_alt'] if primary else p['bg']
+        fg = p['fg']
         style.configure(name,font=(family,FONT_BODY,'bold' if primary or 'Toolbutton' in name else 'normal'),
                         background=bg,foreground=fg,borderwidth=0,relief='flat',
                         bordercolor=bg,lightcolor=bg,darkcolor=bg,focuscolor=bg,
-                        padding=(10,6) if name=='Compact.TButton' else (14,7))
-        style.map(name,background=[('disabled',p['disabled_bg']),('selected',p['accent']),
-                                  ('pressed',p['accent_pressed'] if primary else p['surface_active']),
-                                  ('active',p['accent_hover'] if primary else p['surface_hover']),
-                                  ('focus',p['accent_hover'] if primary else p['accent_soft'])],
-                  foreground=[('disabled',p['disabled_fg']),('selected',p['select_fg'])])
-    style.configure('PrimaryNav.Toolbutton',padding=(22,8))
+                        padding=(8,4),anchor='center')
+        style.map(name,background=[('disabled',p['disabled_bg']),('selected',p['surface_hover']),
+                                  ('pressed',p['surface_active']),('active',p['surface_hover']),
+                                  ('focus',p['surface_hover'])],
+                  foreground=[('disabled',p['disabled_fg']),('selected',p['fg'])])
+    style.configure('Disclosure.TButton',padding=(0,4),anchor='w')
+    style.configure('Section.Disclosure.TButton',font=(family,FONT_BODY,'bold'))
+    style.configure('PrimaryNav.Toolbutton',padding=(16,6))
     # No native beveled border/focus rectangle; focus is shown through a surface change.
-    for name, element in [('TButton','Button'),('Toolbutton','Toolbutton'),('PrimaryNav.Toolbutton','Toolbutton')]:
+    for name, element in [('Toolbutton','Toolbutton'),('PrimaryNav.Toolbutton','Toolbutton')]:
         style.layout(name,[(element+'.padding',{'sticky':'nswe','children':[(element+'.label',{'sticky':'nswe'})]})])
     for name in ('TCheckbutton','TRadiobutton'):
         style.configure(name,padding=(0,5),background=p['bg'],foreground=p['fg'])
         style.map(name,background=[('active',p['surface_alt']),('focus',p['accent_soft'])],
                   foreground=[('disabled',p['disabled_fg'])])
-    _indicators(root,style,p)
     style.configure('TNotebook',borderwidth=0,tabmargins=(0,0,0,6),background=p['bg'])
     style.configure('TNotebook.Tab',font=(family,FONT_BODY,'bold'),padding=(16,8),
                     background=p['surface_alt'],foreground=p['muted'],borderwidth=0)
     style.layout('TNotebook.Tab',[('Notebook.padding',{'sticky':'nswe','children':[('Notebook.label',{'sticky':'nswe'})]})])
-    style.map('TNotebook.Tab',background=[('selected',p['accent_soft']),('active',p['surface_hover'])],
-              foreground=[('selected',p['accent_dark']),('active',p['fg'])])
+    style.map('TNotebook.Tab',background=[('selected',p['surface_hover']),('active',p['surface_hover'])],
+              foreground=[('selected',p['fg']),('active',p['fg'])])
     style.configure('Workflow.TNotebook',borderwidth=0,tabmargins=0)
     style.layout('Workflow.TNotebook.Tab',[])
     for name in ('TLabelframe','TLabelFrame','Card.TLabelframe','Inner.TLabelframe'):
@@ -175,5 +138,9 @@ def configure_theme(root, family, mode=None):
         style.configure(orientation,background=p['accent'],troughcolor=p['trough'],borderwidth=0,
                         bordercolor=p['bg'],lightcolor=p['accent'],darkcolor=p['accent'],thickness=4)
     style.configure('TScale',background=p['accent'],troughcolor=p['trough'],borderwidth=0)
+    install_surfaces(root,style,p)
+    install_popup_style(root,style,{'body':(family,FONT_BODY)},p)
+    # The workflow uses its own compact navigation, not visible notebook tabs.
+    style.layout('Workflow.TNotebook.Tab',[])
     root._cgyro_theme = dict(style=style,background=p['bg'],palette=p,mode=mode)
     return root._cgyro_theme

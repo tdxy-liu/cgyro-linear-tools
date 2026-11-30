@@ -9,7 +9,9 @@ Linux 原生桌面工具，按 **提交 → 绘图 → 导出** 三页组织。�
 
 顶部语言选项可在中文和 English 之间即时切换，并在下次启动时恢复。语言切换只改变界面显示；CGYRO 参数名、输入文件、工作区中的参数值和已生成图像保持原样。
 
-界面采用 [Radix Colors](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale) 的 Slate 与 Blue 色阶。背景、控件、悬停、选中和文本分别采用对应语义色阶；浅色与深色保持一致。控件无阴影与装饰边框，分隔线及复选框轮廓使用 0.5 逻辑像素（物理显示受 Tk/X11 像素栅格影响）；界面字体为 12、14、18 px。辅助说明可通过悬停或键盘焦点查看。
+界面参照 [cgyro-plot-tools v0.3.7](https://github.com/tdxy-liu/cgyro-plot-tools/releases/tag/v0.3.7) 与用户提供的 design.md，采用暖白纸面、墨色文字和轻量菜单。保留三种字号 12/14/16 px、0.5 逻辑像素细线、无动画和无阴影；深色主题继续使用 Radix Slate/Blue。原生 Tk 的细线通过一个设备像素的混色近似显示。辅助说明通过悬停或键盘焦点查看。
+
+顶部“更多”包含工作区和帮助。提交页把模板、附加文件和扫描配置的保存/载入收进输入区域的“更多”；Slurm 资源可展开编辑。绘图页支持中英文诊断名称筛选、分组折叠和拖动分栏，筛选不取消已选诊断。导出页的刷新、全选和清空选择位于“更多”。所有下拉值使用原生菜单；需要自定义值的扫描横轴与 PNG DPI 保留输入框。Space、Down、Enter、F4 打开菜单，方向键/Enter 选择，Escape 取消。
 
 绘图外观参照 [cgyro-plot-tools v0.3.0 主 GUI](https://github.com/tdxy-liu/cgyro-plot-tools/blob/44611837622f454aef42eb0dcebb8253609ae92f/cgyro_comparison_plotting.py)：Arial/Liberation Sans/DejaVu Sans 字体回退，正文与轴文字 14 pt，轴内图例 10 pt，曲线 2 pt、标记 4 pt，5×4 英寸基础面板与 100 DPI。多面板报告按内容扩展画幅。普通二维图使用相同的自定义色图；相位保留循环色图。无宋体的 Linux 环境使用随包的 Noto CJK；PDF 保留兼容 CFF 中文字体的嵌入方式。
 

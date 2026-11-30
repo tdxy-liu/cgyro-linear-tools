@@ -23,3 +23,8 @@ Scan value modes, parameter names, Chinese labels and help metadata reference
 CGYRO_TGLF_scan 1.24.73 at the author's request. The reference release ZIP SHA256
 is recorded in assets/scan_parameters_1.24.73.json. Scan execution and Tk controls
 are independently implemented here; no OMFIT runtime is required.
+
+Paper-theme surfaces and native menu presentation are adapted from the same
+author's cgyro-plot-tools v0.3.7, commit 7d88b9a38c5e2848568f6bca54addfde0445c6f9,
+at the user's request. ui_controls.py preserves linear-workbench model tokens
+and editable scientific values. Scientific plotting modules were not changed.
