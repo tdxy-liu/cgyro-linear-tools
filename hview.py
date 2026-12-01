@@ -1,17 +1,19 @@
 """Native H explorer: lightweight navigation, explicit bounded reads, shared preview/export.
 
-Refactored multi-panel layout (v0.5.5+):
-- Splits multi-species comparisons into dedicated per-species pages (`comparison_pages`),
-  with Rows = cases (ky / grid) and Columns = components (e.g., phase | log10|R_s|).
-- Replaces repetitive 3-line subplot titles with clean page suptitles, column headers,
-  and left-side row labels.
-- Tightens inter-row spacing, deduplicates x/y axis labels and inner ticks, and applies
-  publication-grade typography, margins, and shared bottom legend placement.
+Unified multi-panel layout (v0.5.7):
+- Paginates strictly by distinct `ky` (`comparison_pages`): different `ky` values
+  never share a page, and a single parameter case is never split across pages.
+- Within each `ky` page, Columns = different parameter cases for that `ky`.
+- Rows = species × component in canonical order:
+    Row 0: 离子幅值 (log10|R_s|)
+    Row 1: 离子幅角 (幅角 rad)
+    Row 2: 电子幅值 (log10|R_s|)
+    Row 3: 电子幅角 (幅角 rad)
+  (and additional ion species or real/imag components follow the same order).
 """
 from collections import OrderedDict
 import json
 from pathlib import Path
-import sys
 
 try:
     from tk_runtime import prepare_tk_runtime
@@ -28,6 +30,10 @@ except Exception:
 import numpy as np
 from core import DATA, HERE, dump
 import hreader
+from numerics.velocity import (
+    PHASE_CMAP, PHASE_NORM, Snapshot, add_phase_lines,
+    draw_panel, log10_amplitude, snapshot_panel,
+)
 try:
     from ui_layout import ScrollFrame, FlowRow
 except Exception:
@@ -38,48 +44,128 @@ from plot_style import (
     panel_size, style_footnote, style_header,
 )
 
-VIEWS = {'幅角 + 对数幅值': 'phase_amplitude', '实部 + 虚部': 'real_imag', '四图对照': 'all'}
-MODE_ORDER = ('phase', 'amplitude', 'real', 'imag')
+VIEWS = {'对数幅值 + 幅角': 'phase_amplitude', '实部 + 虚部': 'real_imag', '四图对照': 'all'}
+MODE_ORDER = ('amplitude', 'phase', 'real', 'imag')
 MODE_LABELS = {
-    'phase': '幅角 (rad)',
     'amplitude': r'$\log_{10}|R_s|$',
+    'phase': '幅角 (rad)',
     'real': r'$\mathrm{Re}\,R_s$',
     'imag': r'$\mathrm{Im}\,R_s$',
 }
+MODE_SHORT_LABELS = {
+    'amplitude': '幅值',
+    'phase': '幅角',
+    'real': '实部',
+    'imag': '虚部',
+}
+DEFAULT_MAX_COLS = 4
 
 
-def species_label(cfg, species_index):
+def species_label(cfg: dict, species_index: int) -> str:
     """Return human-readable Chinese label for a species index."""
     return '电子' if cfg.get(f'Z_{species_index + 1}', 1) < 0 else f'离子 {species_index + 1}'
 
 
-def _case_key(prepared):
-    """Stable grouping/sorting key identifying one (ky, grid, time, theta) case."""
+def _species_sort_key(cfg: dict, species_index: int) -> tuple[int, int]:
+    """Order ions (Z > 0) before electrons (Z < 0), preserving species index within each group."""
+    is_electron = 1 if cfg.get(f'Z_{species_index + 1}', 1) < 0 else 0
+    return (is_electron, int(species_index))
+
+
+def _ky_key(prepared: dict) -> float:
+    return round(float(prepared['data']['cfg'].get('KY', 0.0)), 6)
+
+
+def _column_key(prepared: dict) -> tuple:
+    """Stable sorting/grouping key for one parameter column within a fixed `ky` page."""
     cfg = prepared['data']['cfg']
     meta = prepared['panel'].case.meta
     return (
-        float(cfg.get('KY', 0.0)),
         int(cfg.get('N_ENERGY', 0)),
         int(cfg.get('N_XI', 0)),
+        round(float(cfg.get('E_MAX', 0.0)), 6),
+        round(float(cfg.get('BETAE_UNIT', 0.0)), 8),
+        round(float(cfg.get('NU_EE', 0.0)), 8),
+        round(float(cfg.get('SCALE_TRAP', 1.0)), 6),
         round(float(meta.get('t_end', 0.0)), 6),
         round(float(meta.get('theta', 0.0)), 6),
+        prepared.get('case_index', -1),
         str(prepared.get('source', '')),
     )
 
 
-def _format_row_label(prepared, *, include_species=False, show_grid=True):
-    """Concise multi-line row header placed to the left of each case row."""
+def _extract_case_params(prepared: dict) -> dict:
     cfg = prepared['data']['cfg']
     meta = prepared['panel'].case.meta
-    lines = []
-    if include_species:
-        lines.append(species_label(cfg, prepared['species']))
-    lines.append(f"$k_y = {cfg['KY']:g}$")
-    if show_grid:
-        lines.append(f"{int(cfg['N_ENERGY'])} × {int(cfg['N_XI'])}")
-    lines.append(f"$t = {meta['t_end']:g}$")
-    lines.append(f"$\\theta = {meta['theta']:.4g}$")
-    return '\n'.join(lines)
+    return {
+        'grid': (int(cfg.get('N_ENERGY', 0)), int(cfg.get('N_XI', 0))),
+        'emax': float(cfg.get('E_MAX', 0.0)),
+        'beta': float(cfg.get('BETAE_UNIT', 0.0)),
+        'nu': float(cfg.get('NU_EE', 0.0)),
+        'trap': float(cfg.get('SCALE_TRAP', 1.0)),
+        't_end': float(meta.get('t_end', 0.0)),
+        'theta': float(meta.get('theta', 0.0)),
+        'gamma': meta.get('gamma'),
+    }
+
+
+def _shared_and_column_headers(col_samples: list[dict]) -> tuple[list[str], list[str]]:
+    """Hoist parameters shared by all columns to the subtitle; put differing parameters in column headers."""
+    params = [_extract_case_params(sample) for sample in col_samples]
+    varying = {
+        key: len({p[key] for p in params}) > 1
+        for key in ('grid', 'emax', 'beta', 'nu', 'trap', 't_end', 'theta')
+    }
+    p0 = params[0]
+    shared_parts = []
+    if not varying['grid']:
+        shared_parts.append(f"网格 {p0['grid'][0]} × {p0['grid'][1]}")
+    if not varying['emax'] and p0['emax']:
+        shared_parts.append(f"$E_{{\\max}} = {p0['emax']:g}$")
+    if not varying['beta']:
+        shared_parts.append(f"$\\beta = {p0['beta']:g}$")
+    if not varying['nu']:
+        shared_parts.append(f"$\\nu_{{ee}} = {p0['nu']:g}$")
+    if not varying['trap'] and abs(p0['trap'] - 1.0) > 1e-12:
+        shared_parts.append(f"SCALE_TRAP = {p0['trap']:g}")
+    if not varying['theta']:
+        shared_parts.append(f"$\\theta = {p0['theta']:.4g}$")
+
+    headers = []
+    for idx, p in enumerate(params, 1):
+        line1 = []
+        line2 = []
+        if varying['grid']:
+            line1.append(f"网格 {p['grid'][0]}×{p['grid'][1]}")
+        if varying['emax']:
+            line1.append(f"$E_{{\\max}}={p['emax']:g}$")
+        if varying['beta']:
+            line1.append(f"$\\beta={p['beta']:g}$")
+        if varying['nu']:
+            line1.append(f"$\\nu_{{ee}}={p['nu']:g}$")
+        if varying['trap']:
+            line1.append(f"TRAP={p['trap']:g}")
+        if varying['t_end'] or not line1:
+            line2.append(f"$t={p['t_end']:g}$")
+        if varying['theta']:
+            line2.append(f"$\\theta={p['theta']:.4g}$")
+        if p['gamma'] is not None:
+            line2.append(f"$\\gamma={float(p['gamma']):.4f}$")
+        if not line1 and not line2:
+            line1.append(f'算例 {idx}')
+        parts = [', '.join(line1)] if line1 else []
+        if line2:
+            parts.append(', '.join(line2))
+        headers.append('\n'.join(parts))
+    return shared_parts, headers
+
+
+def _format_row_superlabel(cfg: dict, species_index: int, mode: str) -> str:
+    """Format left-side row header such as '离子 1\\n幅值\\nlog10|R_s|'."""
+    sp_name = species_label(cfg, species_index)
+    short = MODE_SHORT_LABELS.get(mode, mode)
+    unit = MODE_LABELS[mode]
+    return f'{sp_name}{short}\n{unit}'
 
 
 def describe(source):
@@ -117,7 +203,7 @@ def describe(source):
     return d
 
 
-def prepare(source, frame, theta, species, pixels):
+def prepare(source, frame, theta, species, pixels, *, case_index=None):
     p = Path(source)
     folder = hreader.folder_of(p)
     if p.suffix == '.npz':
@@ -147,9 +233,6 @@ def prepare(source, frame, theta, species, pixels):
         )
     else:
         d = hreader.read_slice(p, frame, theta, [species])
-    if str(HERE / 'numerics') not in sys.path:
-        sys.path.insert(0, str(HERE / 'numerics'))
-    from velocity import Snapshot, snapshot_panel
     meta = dict(d['meta'])
     meta.setdefault('case', str(p))
     meta.setdefault('ky', d['cfg']['KY'])
@@ -157,17 +240,19 @@ def prepare(source, frame, theta, species, pixels):
     meta.setdefault('t_end', float(d['time'][0]))
     snap = Snapshot(meta, np.sqrt(d['energy']), d['xi'], d['response'])
     panel = snapshot_panel(snap, d['cfg']['E_MAX'], pixels, species=0)
-    return dict(data=d, panel=panel, source=str(p), species=species, pixels=pixels)
+    record = dict(data=d, panel=panel, source=str(p), species=species, pixels=pixels)
+    if case_index is not None:
+        record['case_index'] = case_index
+    return record
 
 
 def draw_component(
     fig, ax, prepared, mode, phase_lines=True, signed_scale='symlog', compact=False,
-    *, show_title=True, show_xlabel=True, show_ylabel=True,
+    *, show_title=True, title_text=None, show_xlabel=True, show_ylabel=True,
     show_xticklabels=True, show_yticklabels=True,
 ):
     """Draw one velocity-space component panel with publication-grade colorbar and labels."""
     from matplotlib.colors import Normalize, SymLogNorm
-    from velocity import draw_panel, add_phase_lines, PHASE_CMAP, PHASE_NORM, log10_amplitude
 
     panel = prepared['panel']
     c = prepared['data']['cfg']
@@ -193,7 +278,6 @@ def draw_component(
         norm = signed
         cmap = CMAP
 
-    label = MODE_LABELS[mode]
     im = draw_panel(
         ax, panel.case, 0, c['E_MAX'], panel.coordinates, norm,
         values=values, cmap=cmap, node_alpha=0.16,
@@ -205,11 +289,14 @@ def draw_component(
     ax.set_ylabel(r'$v_\perp/v_{\mathrm{th},s}$' if show_ylabel else '', fontsize=DEFAULTS['label_size'])
     ax.tick_params(labelbottom=show_xticklabels, labelleft=show_yticklabels)
     if show_title:
-        ax.set_title(label, fontsize=DEFAULTS['panel_title_size'], fontweight='semibold', pad=7)
+        ax.set_title(
+            MODE_LABELS[mode] if title_text is None else title_text,
+            fontsize=DEFAULTS['panel_title_size'], fontweight='semibold', pad=7,
+        )
     else:
         ax.set_title('')
 
-    cax = ax.inset_axes([1.028, 0.02, 0.036, 0.96]) if compact else ax.inset_axes([1.03, 0.02, 0.04, 0.96])
+    cax = ax.inset_axes([1.028, 0.02, 0.038, 0.96]) if compact else ax.inset_axes([1.03, 0.02, 0.042, 0.96])
     bar = fig.colorbar(im, cax=cax)
     bar.outline.set_linewidth(0.75)
     bar.ax.tick_params(labelsize=DEFAULTS['tick_size'] - 0.5, length=2.5, width=0.75, pad=2.5)
@@ -249,9 +336,9 @@ def figure(prepared, view='phase_amplitude', phase_lines=True, signed_scale='sym
     meta = panel.case.meta
     modes = (
         list(view) if isinstance(view, (list, tuple))
-        else ['phase', 'amplitude'] if view == 'phase_amplitude'
+        else ['amplitude', 'phase'] if view == 'phase_amplitude'
         else ['real', 'imag'] if view == 'real_imag'
-        else ['phase', 'amplitude', 'real', 'imag']
+        else ['amplitude', 'phase', 'real', 'imag']
     )
     if not modes or not set(modes) <= set(MODE_ORDER):
         raise ValueError('未知 H 响应分量')
@@ -268,17 +355,17 @@ def figure(prepared, view='phase_amplitude', phase_lines=True, signed_scale='sym
         right=0.88 if ncols == 1 else 0.91,
         top=0.79 if nrows == 1 else 0.85,
         bottom=0.25 if nrows == 1 else 0.16,
-        wspace=0.34,
+        wspace=0.36,
         hspace=0.32,
     )
 
     s_name = species_label(c, prepared['species'])
     style_header(
         fig,
-        s_name + r'  $H / \phi$ 速度空间响应  ($R_s = H_{s,\mathrm{code}}/\phi_{\mathrm{ref}}$)',
-        f"$k_y={c['KY']:g}$   |   {int(c['N_ENERGY'])} × {int(c['N_XI'])}   |   "
-        f"$E_{{\\max}}={c['E_MAX']:g}$   |   $t={meta['t_end']:g}$   |   "
-        f"$\\theta={meta['theta']:.5g}\\ \\mathrm{{rad}}$   |   $x=0$",
+        s_name + r' $H / \phi$ 速度空间响应 ($R_s = H_{s,\mathrm{code}}/\phi_{\mathrm{ref}}$)',
+        f"$k_y={c['KY']:g}$  |  {int(c['N_ENERGY'])} × {int(c['N_XI'])}  |  "
+        f"$E_{{\\max}}={c['E_MAX']:g}$  |  $t={meta['t_end']:g}$  |  "
+        f"$\\theta={meta['theta']:.5g}\\ \\mathrm{{rad}}$  |  $x=0$",
         left=0.09 if ncols > 1 else 0.14,
     )
 
@@ -298,200 +385,228 @@ def figure(prepared, view='phase_amplitude', phase_lines=True, signed_scale='sym
         unused.set_visible(False)
 
     add_shared_legend(fig, _legend_handles(phase_lines), y=0.075 if nrows == 1 else 0.055)
-    note = '先重建复响应再取幅角/幅值；白点为原生节点。'
+    note = '先重建复响应再取幅值/幅角；白点为原生节点。'
     if set(modes) & {'real', 'imag'}:
         note += ' 实虚部共用对称色标；' + (
-            'symlog 线性阈值 = 最大绝对值的 1%。' if signed_scale == 'symlog' else '线性色标。'
+            'symlog 线性阈值 = 最大绝对值的 1‰。' if signed_scale == 'symlog' else '线性色标。'
         )
     style_footnote(fig, note, left=0.09 if ncols > 1 else 0.14, y=0.015)
     return finish(fig, preserve_lines=True)
 
 
-def _render_matrix_figure(
-    row_records, modes, *, title, subtitle=None, phase_lines=True,
-    signed_scale='symlog', include_species_in_row=False, show_grid_in_row=True,
+def _matrix_margins(nrows: int, ncols: int) -> dict:
+    """Compute clean publication margins for a (species×mode) × (parameter-case) matrix."""
+    left = 0.25 if ncols == 1 else (0.155 if ncols == 2 else (0.125 if ncols == 3 else 0.105))
+    right = 0.875 if ncols == 1 else (0.915 if ncols == 2 else 0.935)
+    top = 0.76 if nrows == 1 else (0.835 if nrows == 2 else (0.865 if nrows == 3 else 0.885))
+    bottom = 0.24 if nrows == 1 else (0.155 if nrows == 2 else (0.125 if nrows == 3 else 0.105))
+    wspace = 0.36 if ncols <= 2 else 0.38
+    hspace = 0.14 if nrows <= 3 else 0.13
+    return dict(left=left, right=right, top=top, bottom=bottom, wspace=wspace, hspace=hspace)
+
+
+def _render_ky_matrix_figure(
+    row_specs: list[tuple[int, str, dict]],
+    col_records: list[dict],
+    col_headers: list[str],
+    *,
+    title: str,
+    subtitle: str,
+    phase_lines: bool = True,
+    signed_scale: str = 'symlog',
+    footnote: str | None = None,
 ):
-    """Render a clean publication matrix: Rows = cases (ky), Columns = components."""
+    """Render one `ky` page: Rows = (ion amp, ion phase, electron amp, electron phase), Cols = parameter cases."""
     configure()
     from matplotlib.figure import Figure
 
-    nrows = len(row_records)
-    ncols = len(modes)
-    left_margin = 0.17 if ncols <= 2 else 0.12
-    right_margin = 0.915 if ncols <= 2 else 0.93
-    top_margin = 0.80 if nrows == 1 else (0.86 if nrows == 2 else 0.885)
-    bottom_margin = 0.23 if nrows == 1 else (0.145 if nrows == 2 else 0.115)
+    nrows = len(row_specs)
+    ncols = len(col_records)
+    margins = _matrix_margins(nrows, ncols)
+    extra_w = 0.75 if ncols == 1 else 0.55
+    extra_h = 0.35 if nrows >= 4 else 0.20
 
     fig = Figure(
-        figsize=panel_size(
-            nrows, ncols, report=True, velocity=True,
-            extra_width=0.65,
-            extra_height=0.20 if nrows >= 3 else 0.10,
-        ),
+        figsize=panel_size(nrows, ncols, report=True, velocity=True, extra_width=extra_w, extra_height=extra_h),
         dpi=DEFAULTS['figure_dpi'],
     )
     axes = np.asarray(fig.subplots(nrows, ncols, squeeze=False))
-    fig.subplots_adjust(
-        left=left_margin,
-        right=right_margin,
-        top=top_margin,
-        bottom=bottom_margin,
-        wspace=0.28,
-        hspace=0.12,
-    )
+    fig.subplots_adjust(**margins)
 
-    style_header(fig, title, subtitle, left=0.055, title_y=0.972)
+    header_left = 0.045 if ncols > 1 else 0.06
+    style_header(fig, title, subtitle, left=header_left, title_y=0.975)
 
-    for r, (row_prepared, mode_map) in enumerate(row_records):
+    for r, (sp_idx, mode, sp_cfg) in enumerate(row_specs):
         is_top = (r == 0)
         is_bottom = (r == nrows - 1)
-        for c_idx, mode in enumerate(modes):
+        for c_idx, cell_map in enumerate(col_records):
             ax = axes[r, c_idx]
-            prepared = mode_map.get(mode)
+            prepared = cell_map.get((sp_idx, mode))
             if prepared is None:
                 ax.set_visible(False)
                 continue
             draw_component(
                 fig, ax, prepared, mode, phase_lines, signed_scale, compact=True,
                 show_title=is_top,
+                title_text=col_headers[c_idx] if is_top else None,
                 show_xlabel=is_bottom,
                 show_ylabel=(c_idx == 0),
                 show_xticklabels=is_bottom,
                 show_yticklabels=(c_idx == 0),
             )
-        # Left-side row super-label aligned to row vertical center
+
+        # Left-side row super-label aligned to the row's vertical center
         box = axes[r, 0].get_position()
         row_text = fig.text(
-            0.032, 0.5 * (box.y0 + box.y1),
-            _format_row_label(
-                row_prepared,
-                include_species=include_species_in_row,
-                show_grid=show_grid_in_row,
-            ),
+            0.025 if ncols > 1 else 0.035,
+            0.5 * (box.y0 + box.y1),
+            _format_row_superlabel(sp_cfg, sp_idx, mode),
             ha='left', va='center',
             fontsize=DEFAULTS['subtitle_size'],
+            fontweight='semibold',
             color=DEFAULTS['text_color'],
             linespacing=1.35,
         )
         row_text._cgyro_keep_size = True
         row_text._cgyro_no_wrap = True
 
-    legend_y = 0.065 if nrows == 1 else (0.042 if nrows == 2 else 0.032)
+    legend_y = 0.065 if nrows == 1 else (0.044 if nrows == 2 else (0.034 if nrows == 3 else 0.028))
     add_shared_legend(fig, _legend_handles(phase_lines), y=legend_y)
-    note = '先重建复响应再取幅角/幅值；白点为原生节点。'
-    if set(modes) & {'real', 'imag'}:
+    modes_used = {mode for _, mode, _ in row_specs}
+    note = footnote or '先重建复响应再取幅值/幅角；白点为原生节点。'
+    if modes_used & {'real', 'imag'}:
         note += ' 实虚部共用对称色标。'
-    style_footnote(fig, note, left=0.055, y=0.008)
+    style_footnote(fig, note, left=header_left, y=0.007)
     return finish(fig, preserve_lines=True)
 
 
-def comparison_pages(entries, phase_lines=True, signed_scale='symlog', max_rows=4):
-    """Split multi-panel H/φ entries by species, arranging each page as Rows=cases(ky), Cols=components.
+def _paginate_columns(columns: list, max_cols: int) -> list[list]:
+    """Split columns into balanced chunks of at most `max_cols` without creating 1-column orphans."""
+    max_cols = max(1, int(max_cols))
+    n = len(columns)
+    if n <= max_cols:
+        return [columns]
+    npages = (n + max_cols - 1) // max_cols
+    base, rem = divmod(n, npages)
+    chunks = []
+    start = 0
+    for i in range(npages):
+        size = base + (1 if i < rem else 0)
+        chunks.append(columns[start:start + size])
+        start += size
+    return chunks
 
-    Yields `(page_title, fig)` pairs so ions and electrons always occupy separate pages
-    and a single case (ky) is never split across pages.
+
+def comparison_pages(
+    entries, phase_lines=True, signed_scale='symlog', max_cols=DEFAULT_MAX_COLS, footnote=None,
+):
+    """Paginate H/φ velocity-space entries by distinct `ky`.
+
+    Layout contract:
+    - Each distinct `ky` starts on a new page (paginated horizontally only when
+      a single `ky` has more than `max_cols` parameter cases).
+    - Columns = different parameter cases sharing that `ky`.
+    - Rows = species × component in canonical order:
+      离子幅值 -> 离子幅角 -> 电子幅值 -> 电子幅角 (plus real/imag if requested).
     """
     if not entries:
         return
-    by_species = OrderedDict()
+
+    by_ky = OrderedDict()
     for prepared, mode in entries:
-        by_species.setdefault(prepared['species'], []).append((prepared, mode))
+        by_ky.setdefault(_ky_key(prepared), []).append((prepared, mode))
 
-    for sp_idx, sp_entries in by_species.items():
-        first_cfg = sp_entries[0][0]['data']['cfg']
-        sp_name = species_label(first_cfg, sp_idx)
+    for ky_val in sorted(by_ky.keys()):
+        ky_entries = by_ky[ky_val]
+        cols_map = OrderedDict()
+        row_keys = {}
+        for prepared, mode in ky_entries:
+            ck = _column_key(prepared)
+            cols_map.setdefault(ck, {})[(prepared['species'], mode)] = prepared
+            rk = (prepared['species'], mode)
+            if rk not in row_keys:
+                row_keys[rk] = prepared['data']['cfg']
 
-        # Group by case (ky, grid, t_end, theta, source) and preserve canonical component order
-        cases = OrderedDict()
-        modes_present = []
-        for prepared, mode in sp_entries:
-            ck = _case_key(prepared)
-            if ck not in cases:
-                cases[ck] = (prepared, {})
-            cases[ck][1][mode] = prepared
-            if mode not in modes_present:
-                modes_present.append(mode)
+        ordered_cols = [cols_map[k] for k in sorted(cols_map.keys())]
+        mode_rank = {m: i for i, m in enumerate(MODE_ORDER)}
+        ordered_rows = [
+            (sp_idx, mode, row_keys[(sp_idx, mode)])
+            for sp_idx, mode in sorted(
+                row_keys.keys(),
+                key=lambda item: (_species_sort_key(row_keys[item], item[0]), mode_rank.get(item[1], 99)),
+            )
+        ]
 
-        ordered_modes = [m for m in MODE_ORDER if m in modes_present]
-        ordered_rows = [cases[k] for k in sorted(cases.keys())]
-
-        # Check if all cases share the same velocity grid so it can be hoisted to the page subtitle
-        grids = {(int(p['data']['cfg']['N_ENERGY']), int(p['data']['cfg']['N_XI'])) for p, _ in ordered_rows}
-        shared_grid = next(iter(grids)) if len(grids) == 1 else None
-        emaxs = {float(p['data']['cfg']['E_MAX']) for p, _ in ordered_rows}
-        shared_emax = next(iter(emaxs)) if len(emaxs) == 1 else None
-
-        total_pages = max(1, (len(ordered_rows) + max_rows - 1) // max_rows)
-        for page_idx, offset in enumerate(range(0, len(ordered_rows), max_rows), 1):
-            chunk = ordered_rows[offset:offset + max_rows]
-            sub_parts = [f'共 {len(chunk)} 个算例']
-            if shared_grid is not None:
-                sub_parts.append(f'网格 {shared_grid[0]} × {shared_grid[1]}')
-            if shared_emax is not None:
-                sub_parts.append(f'$E_{{\\max}} = {shared_emax:g}$')
+        col_chunks = _paginate_columns(ordered_cols, max_cols)
+        total_pages = len(col_chunks)
+        for page_idx, chunk in enumerate(col_chunks, 1):
+            samples = [next(iter(cell_map.values())) for cell_map in chunk]
+            shared_parts, col_headers = _shared_and_column_headers(samples)
+            sub_parts = [f"$k_y = {ky_val:g}$"]
+            if len(chunk) > 1:
+                sub_parts.append(f'共 {len(chunk)} 组参数（按列对比）')
+            sub_parts.extend(shared_parts)
             if total_pages > 1:
                 sub_parts.append(f'第 {page_idx}/{total_pages} 页')
-            subtitle = '   |   '.join(sub_parts)
 
-            title = f"{sp_name}  " + r'$H / \phi$ 速度空间响应  ($R_s = H_{s,\mathrm{code}}/\phi_{\mathrm{ref}}$)'
-            fig = _render_matrix_figure(
-                chunk, ordered_modes,
-                title=title, subtitle=subtitle,
-                phase_lines=phase_lines, signed_scale=signed_scale,
-                include_species_in_row=False,
-                show_grid_in_row=(shared_grid is None),
+            title = r'$H / \phi$ 速度空间响应 ($R_s = H_{s,\mathrm{code}}/\phi_{\mathrm{ref}}$)'
+            fig = _render_ky_matrix_figure(
+                ordered_rows,
+                chunk,
+                col_headers,
+                title=title,
+                subtitle='  |  '.join(sub_parts),
+                phase_lines=phase_lines,
+                signed_scale=signed_scale,
+                footnote=footnote,
             )
-            page_label = f'H / φ 速度空间 / {sp_name}' + (f' ({page_idx}/{total_pages})' if total_pages > 1 else '')
+            page_label = f'H / φ 速度空间 / ky={ky_val:g}' + (
+                f' ({page_idx}/{total_pages})' if total_pages > 1 else ''
+            )
             yield page_label, fig
 
 
-def comparison_figure(entries, phase_lines=True, signed_scale='symlog', columns=2):
-    """Arrange selected species/components into a publication matrix (Rows=cases, Cols=components).
-
-    Maintains backward compatibility with callers expecting a single `Figure`.
-    When all entries belong to one species (recommended via `comparison_pages`),
-    the species name is hoisted to the page title. If a legacy caller passes
-    mixed species into a single figure, rows are cleanly grouped by `(species, ky)`
-    so modes of the same case stay paired on the same row.
-    """
+def comparison_figure(entries, phase_lines=True, signed_scale='symlog', columns=DEFAULT_MAX_COLS):
+    """Single-page convenience wrapper around `comparison_pages` for backward compatibility."""
     if not entries:
         raise ValueError('没有可绘制的 H 响应条目')
-
-    species_set = list(OrderedDict.fromkeys(p['species'] for p, _ in entries))
-    if len(species_set) == 1:
-        # Delegate directly to the per-species matrix builder (single page)
-        _, fig = next(comparison_pages(
-            entries, phase_lines=phase_lines, signed_scale=signed_scale, max_rows=len(entries),
-        ))
-        return fig
-
-    # Legacy multi-species single-figure fallback: group rows by (species, case), cols by component
-    grouped = OrderedDict()
-    modes_present = []
-    for prepared, mode in entries:
-        rk = (prepared['species'], _case_key(prepared))
-        if rk not in grouped:
-            grouped[rk] = (prepared, {})
-        grouped[rk][1][mode] = prepared
-        if mode not in modes_present:
-            modes_present.append(mode)
-
-    ordered_modes = [m for m in MODE_ORDER if m in modes_present]
-    ordered_rows = [grouped[k] for k in sorted(grouped.keys())]
-    grids = {(int(p['data']['cfg']['N_ENERGY']), int(p['data']['cfg']['N_XI'])) for p, _ in ordered_rows}
-    shared_grid = next(iter(grids)) if len(grids) == 1 else None
-    subtitle = (
-        f"网格 {shared_grid[0]} × {shared_grid[1]}   |   按物种与算例分行，按分量分列"
-        if shared_grid else '按物种与算例分行，按分量分列'
-    )
-    return _render_matrix_figure(
-        ordered_rows, ordered_modes,
-        title=r'$H / \phi$ 速度空间响应  ($R_s = H_{s,\mathrm{code}}/\phi_{\mathrm{ref}}$)',
-        subtitle=subtitle,
-        phase_lines=phase_lines, signed_scale=signed_scale,
-        include_species_in_row=True,
-        show_grid_in_row=(shared_grid is None),
-    )
+    ky_values = {_ky_key(p) for p, _ in entries}
+    if len(ky_values) > 1:
+        cols_map = OrderedDict()
+        row_keys = {}
+        for prepared, mode in entries:
+            ck = (_ky_key(prepared), _column_key(prepared))
+            cols_map.setdefault(ck, {})[(prepared['species'], mode)] = prepared
+            rk = (prepared['species'], mode)
+            if rk not in row_keys:
+                row_keys[rk] = prepared['data']['cfg']
+        ordered_cols = [cols_map[k] for k in sorted(cols_map.keys())]
+        mode_rank = {m: i for i, m in enumerate(MODE_ORDER)}
+        ordered_rows = [
+            (sp_idx, mode, row_keys[(sp_idx, mode)])
+            for sp_idx, mode in sorted(
+                row_keys.keys(),
+                key=lambda item: (_species_sort_key(row_keys[item], item[0]), mode_rank.get(item[1], 99)),
+            )
+        ]
+        samples = [next(iter(cell_map.values())) for cell_map in ordered_cols]
+        shared_parts, base_headers = _shared_and_column_headers(samples)
+        col_headers = [
+            f"$k_y={s['data']['cfg']['KY']:g}$\n{h}" for s, h in zip(samples, base_headers)
+        ]
+        return _render_ky_matrix_figure(
+            ordered_rows,
+            ordered_cols,
+            col_headers,
+            title=r'$H / \phi$ 速度空间响应 ($R_s = H_{s,\mathrm{code}}/\phi_{\mathrm{ref}}$)',
+            subtitle='  |  '.join(shared_parts) if shared_parts else '按算例分列，按物种与分量分行',
+            phase_lines=phase_lines,
+            signed_scale=signed_scale,
+        )
+    _, fig = next(comparison_pages(
+        entries, phase_lines=phase_lines, signed_scale=signed_scale, max_cols=max(len(entries), columns),
+    ))
+    return fig
 
 
 class HExplorer:
@@ -595,7 +710,7 @@ class HExplorer:
                 values[0],
             ))
             text = (
-                f"{n} 个完整可读时刻\nt={info['time'][0]:g} … {info['time'][n - 1]:g}\n"
+                f"{n} 个完整可读时刻\nt={info['time'][0]:g} ... {info['time'][n - 1]:g}\n"
                 f"{info['cfg']['N_ENERGY']} × {info['cfg']['N_XI']}"
             )
             summary = info['summary']
