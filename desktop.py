@@ -71,18 +71,46 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
         return frame
 
     def build_menu(self):
-        bar=tk.Menu(self);work=tk.Menu(bar,tearoff=False)
-        work.add_command(label='保存工作区…',command=lambda:self.guard(self.save_workspace))
+        bar=tk.Menu(self,tearoff=False,borderwidth=0)
+        work=tk.Menu(bar,tearoff=False)
         work.add_command(label='打开工作区…',command=lambda:self.guard(self.load_workspace))
-        work.add_separator();work.add_command(label='操作记录',command=lambda:self.text_dialog('本次操作记录','\n'.join(self.history)))
-        bar.add_cascade(label='工作区',menu=work)
+        work.add_command(label='保存工作区…',command=lambda:self.guard(self.save_workspace))
+        work.add_separator()
+        work.add_command(label='退出',command=self.close)
+        bar.add_cascade(label='文件',menu=work)
+
+        cases=tk.Menu(bar,tearoff=False)
+        cases.add_command(label='算例库…',command=lambda:self.guard(self.open_library))
+        cases.add_command(label='导入目录…',command=lambda:self.guard(lambda:self.import_source(True)))
+        cases.add_command(label='导入算例 NPZ…',command=lambda:self.guard(lambda:self.import_source(False)))
+        cases.add_separator()
+        cases.add_command(label='作业队列',command=self.show_submit_queue)
+        bar.add_cascade(label='算例',menu=cases)
+
+        plot=tk.Menu(bar,tearoff=False)
+        plot.add_command(label='绘制',command=lambda:self.guard(self.draw_selected))
+        plot.add_command(label='绘图参数…',command=lambda:self.guard(self.open_parameters))
+        plot.add_separator()
+        plot.add_command(label='导出图页',command=lambda:self.tabs.select(self.export_page))
+        bar.add_cascade(label='绘图',menu=plot)
+
+        settings=tk.Menu(bar,tearoff=False)
+        settings.add_command(label='连接与计算环境',command=lambda:self.guard(self.open_settings))
+        settings.add_command(label='在线更新',command=lambda:self.guard(lambda:self.open_settings(1)))
+        bar.add_cascade(label='设置',menu=settings)
+
         help_menu=tk.Menu(bar,tearoff=False)
         help_menu.add_command(label='使用说明',command=lambda:open_file(HERE/'README.md'))
+        help_menu.add_command(label='操作记录',command=lambda:self.text_dialog('本次操作记录','\n'.join(self.history)))
+        help_menu.add_separator()
         help_menu.add_command(label='工具定位',command=lambda:self.text_dialog('CGYRO 线性工作台',
             '重点：大型 H 文件的按需读取、速度空间重建、相位 / 幅值 / 实虚部、未收敛诊断和报告。\n\n'
             'CGYRO-TGLF-scan：在 OMFIT 中管理物理扫描、输入与标量结果。本工具直接打开它生成的原生算例目录；不要求把大型 H 数组载入 OMFIT 项目。\n\n'
             'CGYRO plot tools：非线性绘图。此处借鉴其桌面交互、工作区与更新流程，保留独立应用身份及发布通道。'))
-        bar.add_cascade(label='帮助',menu=help_menu);self.main_menu=bar
+        bar.add_cascade(label='帮助',menu=help_menu)
+        self.i18n.add_menu(bar)
+        self.main_menu=bar
+        self.configure(menu=bar)
 
 
     def save_workspace(self):

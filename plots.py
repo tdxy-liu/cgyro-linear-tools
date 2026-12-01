@@ -10,7 +10,6 @@ Unified multi-panel layouts (v0.5.7):
 """
 import csv
 import io
-import math
 from collections import defaultdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -33,7 +32,6 @@ STATUS = {
     'incomplete': '尚未结束',
     'unknown': '停止原因未知',
 }
-TOC_ITEMS_PER_PAGE = 18
 DEFAULT_VELOCITY_MAX_COLS = 4
 
 
@@ -370,20 +368,18 @@ def report(rows, options):
 
     pages = []
     warnings = []
-    front = []
     staging = TemporaryDirectory(prefix='.pages-', dir=out)
 
-    def store_pages(generated, target=None):
-        target = pages if target is None else target
+    def store_pages(generated):
         try:
             for title, fig in generated:
-                file = Path(staging.name) / f'{len(pages) + len(front):05d}.pdf'
+                file = Path(staging.name) / f'{len(pages):05d}.pdf'
                 try:
                     finish(fig, preserve_lines=True)
                     fig.savefig(file, format='pdf', dpi=DEFAULTS['export_dpi'], facecolor='white')
                 finally:
                     fig.clear()
-                target.append((title, file))
+                pages.append((title, file))
         finally:
             if hasattr(generated, 'close'):
                 generated.close()
@@ -421,33 +417,9 @@ def report(rows, options):
         if not pages:
             raise ValueError('\n'.join(warnings) or '所选算例不具备这些诊断的数据。检查 H / 场输出开关和下载选项。')
 
-        ncontents = math.ceil(len(pages) / TOC_ITEMS_PER_PAGE)
-        for part in range(ncontents):
-            fig = Figure(figsize=panel_size(2, 2, report=True), dpi=DEFAULTS['figure_dpi'])
-            header(
-                fig, 'CGYRO 线性诊断报告 / 目录',
-                f'{len(rows)} 个算例  |  {len(pages)} 个诊断页  |  频率与速度空间采用各自明确的取值方式',
-                left=0.08,
-            )
-            for j, (title, _) in enumerate(pages[part * TOC_ITEMS_PER_PAGE:(part + 1) * TOC_ITEMS_PER_PAGE]):
-                t1 = fig.text(0.08, 0.82 - j * 0.036, title[:110], fontsize=9.2)
-                t2 = fig.text(
-                    0.94, 0.82 - j * 0.036,
-                    str(ncontents + part * TOC_ITEMS_PER_PAGE + j + 1), ha='right', fontsize=9.2,
-                )
-                t1._cgyro_keep_size = t2._cgyro_keep_size = True
-            style_footnote(
-                fig,
-                f"所选数据、处理选项和缺失项记录在 report.json，数值汇总见 summary.csv；"
-                f"缺少诊断条目：{len(warnings)}；参考网格：{grid[0]}×{grid[1]}。",
-                left=0.08, y=0.04,
-            )
-            store_pages([('目录', fig)], front)
-
-        allpages = front + pages
         toc = []
         with fitz.open() as book:
-            for i, (title, file) in enumerate(allpages, 1):
+            for i, (title, file) in enumerate(pages, 1):
                 with fitz.open(file) as page:
                     sheet = page[0]
                     # Add the final page count with the same Matplotlib font/position,
@@ -455,7 +427,7 @@ def report(rows, options):
                     number_fig = Figure(figsize=(sheet.rect.width / 72, sheet.rect.height / 72))
                     try:
                         pg = number_fig.text(
-                            0.96, 0.012, f'{i} / {len(allpages)}',
+                            0.96, 0.012, f'{i} / {len(pages)}',
                             ha='right', fontsize=8.0, color=DEFAULTS['muted_color'],
                         )
                         pg._cgyro_keep_size = True
@@ -485,11 +457,11 @@ def report(rows, options):
         w.writeheader()
         w.writerows(rows)
     manifest = dict(
-        id=rid, pages=len(allpages), case_count=len(rows),
+        id=rid, pages=len(pages), case_count=len(rows),
         options=options, warnings=warnings, sources=sources,
     )
     dump(out / 'report.json', manifest)
     return dict(
-        id=rid, pages=len(allpages), warnings=warnings,
+        id=rid, pages=len(pages), warnings=warnings,
         path=str(out / 'report.pdf'), preview=str(out / 'page_001.png'),
               )

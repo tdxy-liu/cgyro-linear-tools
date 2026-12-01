@@ -8,7 +8,6 @@ from core import DATA, dump, read, inventory
 from version import VERSION, APP_ID
 from ui_layout import ScrollFrame, FlowRow, ThinSeparator, Tooltip, split_size
 from ui_controls import MenuSelect, EditableSelect, Disclosure, action_menu
-from ui_dropdown import attach_action_menu
 from linear_workflow import CATALOG, availability, generate, export_bundle
 
 
@@ -28,10 +27,6 @@ class WorkflowUI:
             button=ttk.Radiobutton(head,text=label,variable=self.navigation,value=i,style='PrimaryNav.Toolbutton',
                                    command=lambda i=i:self.tabs.select(i))
             button.pack(side='left',padx=(0,4));self.navigation_buttons.append(button)
-        more=ttk.Menubutton(head,text='更多');attach_action_menu(more,self.main_menu);more.pack(side='right')
-        ttk.Button(head,text='设置',style='Compact.TButton',command=self.open_settings).pack(side='right',padx=(0,8))
-        self.language_selector=self.i18n.add_selector(head)
-        self.language_selector.pack(side='right',padx=(8,12))
         self.runtime=ttk.Label(head,text=f'v{VERSION}',style='Hint.TLabel');self.runtime.pack_forget()
         ThinSeparator(self).pack(fill='x')
         self.tabs=ttk.Notebook(self,style='Workflow.TNotebook');self.tabs.pack(fill='both',expand=True,padx=12,pady=(6,0))
@@ -79,7 +74,6 @@ class WorkflowUI:
     def build_plot_page(self):
         bar=self.heading(self.plot_page,'线性诊断','')
         self.button(bar,'算例库…',self.open_library).pack(side='right')
-        self.button(bar,'绘制',self.draw_selected,True).pack(side='right')
         ThinSeparator(self.plot_page).pack(fill='x',pady=(0,12))
         row=ttk.Frame(self.plot_page);row.pack(fill='x',pady=(0,8))
         self.source=tk.StringVar();self.sources=[];self.source_info=[]
@@ -130,7 +124,8 @@ class WorkflowUI:
         self.h_hint=tk.StringVar(value='选择含 H 输出的算例后可查看可用帧与 θ 坐标。')
         for k in ('frame','theta','species'):
             self.params[k].trace_add('write',lambda *_:self.update_parameter_summary())
-        action=ttk.Frame(side);action.grid(row=3,column=0,sticky='ew')
+        action=ttk.Frame(side);action.grid(row=3,column=0,sticky='ew',pady=(8,0))
+        self.button(action,'绘制',self.draw_selected,True)
         self.button(action,'绘图参数…',self.open_parameters)
         ttk.Label(side,textvariable=self.params_summary,wraplength=280,style='Hint.TLabel').grid(row=4,column=0,sticky='ew',pady=(8,0))
         right=ttk.Frame(content,padding=(12,0,0,0));content.add(right,weight=1);split_size(content,310,270,400)
@@ -369,12 +364,16 @@ class WorkflowUI:
             messagebox.showinfo('导出完成',f'{len(pages)} 页\n'+path,parent=self)
         self.run('导出图像与诊断数据',lambda:export_bundle(pages,dest,name,formats,dpi,data),done)
 
-    def open_settings(self):
-        if self.settings_window and self.settings_window.winfo_exists():self.settings_window.lift();return
+    def open_settings(self, tab=0):
+        if self.settings_window and self.settings_window.winfo_exists():
+            self.settings_tabs.select(tab)
+            self.settings_window.lift()
+            return
         win=tk.Toplevel(self);self.settings_window=win;win.title('设置');win.geometry('980x700');win.transient(self)
-        tabs=ttk.Notebook(win);tabs.pack(fill='both',expand=True,padx=18,pady=18)
+        self.settings_tabs=tabs=ttk.Notebook(win);tabs.pack(fill='both',expand=True,padx=18,pady=18)
         a=self.scroll(tabs);b=self.scroll(tabs);tabs.add(a,text='连接与计算环境');tabs.add(b,text='在线更新')
         self.env_tab=a.body;self.update_tab=b.body;self.build_environment();self.build_updates()
+        tabs.select(tab)
         self.i18n.refresh(win)
 
     def workspace_record(self):
