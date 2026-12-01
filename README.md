@@ -72,6 +72,10 @@ H 用只读 memmap 按切片访问，固定 complex64；场精度由 HIPREC_FLAG
 
 DMD 分解完整复电势，不分解 H/φ；保留后段作验证，模态幅值占比不是能量占比。自动时间事件匹配、DMD 模态 H 图和自动选秩尚未泛化到 GUI。
 
+DMD 在读取完整历史前估算数组与 SVD 的峰值内存，使用参数中的“DMD 与场历史内存上限 / MB”（默认 1024 MB）。超过预算会停止并报告原因，不自动降采样或改变秩。速度空间对比图与 H 切片共用采样数和等相位线选项；重建失败的算例会列入报告警告。
+
+结果下载按块写入临时文件，完成校验后导入。单批解压数据上限 2 GiB，场历史单文件上限 256 MiB；超限请关闭诊断下载，完整 H 宜直接在服务器桌面读取。原 Windows 神马会话下载沿用已有适配器的主机指纹校验。提交结果不确定时显示“提交待核实”，禁止再次提交或修改资源；“检查作业状态”会同时核对作业名称和工作目录来恢复回执。队列尚未可查或发现多个匹配时保留待核实状态，不猜测作业号。
+
 模结构与场诊断复用包内 vendor/gacode，也可在设置中选择已有 GACODE 源码。保持原定义与归一化，H 模结构与 H/φ 速度空间不属于同一种归一化。θ–ξ 等诊断需要完整 H 历史，默认单文件读取上限 1024 MiB，可在参数中设置。SSH 默认下载末帧中平面和场历史，完整 H 诊断宜在服务器桌面运行。
 
 ## 安装和启动
@@ -84,6 +88,8 @@ bash start_linux.sh
 ~~~
 
 安装创建本工具的 .venv，不修改系统 Python。指定解释器可用 PYTHON=/path/to/python3；离线安装可设置 WHEEL_DIR。已有环境可直接运行 python3 app.py。
+
+新安装同时使用 requirements.txt 和 constraints.txt，安装清单保存在 .venv/installed-packages.txt。发布包附带 dependencies.json，记录构建环境与锁定版本；不自动更换已有计算环境的依赖。
 
 已配置的合肥、太原、新神马桌面使用：
 
@@ -110,6 +116,8 @@ bash ~/bin/CGYRO-Linear-Tools.sh
 
 更新校验应用 ID、版本、大小、SHA256、压缩包路径及依赖。输入、结果、环境与原安装保留，不自动升级 pip 依赖。使用系统 HTTPS_PROXY / NO_PROXY，不预设第三方代理。维护说明见 [RELEASING.md](RELEASING.md)。
 
+DNS、连接超时、TLS 和 HTTP 错误分别显示原因，脱敏诊断保存在工作目录 updates/last_error.json。不能联网时，可从可联网的电脑取得相同发布版本的 ZIP 和 linear-update.json，在“导入更新包”中选择两者。安装中断后可重新导入相同包，校验已有文件后恢复启用记录。
+
 ## 与现有工具的关系
 
 - [CGYRO-TGLF-scan](https://github.com/Liu-s-CGYRO-project/CGYRO_TGLF_scan/releases/tag/omfit/tdxy-liu/cgyro-tglf/1.24.73) 在 OMFIT 中组织输入和标量扫描；本工具可直接读取其原生目录，无需把大型 H 放入 OMFIT 项目。
@@ -118,11 +126,22 @@ bash ~/bin/CGYRO-Linear-Tools.sh
 
 ## 开发验证
 
-desktop.py / workflow_ui.py 管理三个页面；linear_workflow.py 统一诊断选择与导出；core.py 管理扫描与连接；remote_agent.py / runner.py 管理 Slurm；diagnostics.py / plots.py 与 numerics/ 处理科学数据。
+desktop.py / workflow_ui.py 管理三个页面；linear_workflow.py 统一诊断选择与导出；core.py 管理扫描与持久化；models.py 校验资源和回执；transport.py / result_transfer.py 管理连接和流式下载；remote_agent.py / runner.py 管理 Slurm；diagnostics.py / plots.py 与 numerics/ 处理科学数据。
 
 ~~~bash
-python3 -m unittest discover -s tests -p 'test_*.py' -v
+python3 -m pip install -r requirements.txt -c constraints.txt
+xvfb-run -a python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 tests/audit_workflow.py --fixture /path/to/slice.npz --output /path/to/qa --screenshots
 ~~~
 
 真实 GUI 审查覆盖两种窗口尺寸、三页、H 四分量、独立扫描轴、PDF/PNG/SVG/NPZ 导出和中文渲染。不会提交实际计算。大型科研数据不进入发布包。
+
+### 作业结果、重算与大图预览
+
+- 在作业队列中选择算例，点击“载入结果并绘图”。未选择单个算例时载入该项目的可用结果。
+- 选择失败算例，点击“修改后重算”，逐例编辑 input.cgyro 和资源，再生成重算项目、预检、提交。未选择单个算例时收集当前失败项。原项目和结果保留。
+- 绘图页“速度空间”中的“H / φ 物种”可选择离子、电子或两者。离子包含该算例中可读取的各离子物种；离子与电子并排，每页最多六个面板，按需分页。
+- 预览区用“放大 / 缩小”或 Ctrl + 滚轮缩放，拖动图像平移，“适应窗口”复位。双击预览或点击“大图窗口”可独立查看；仅改变预览，不影响导出尺寸和 DPI。
+- 灰色选项悬停时列出缺少的文件。H 结构图需要原计算目录中的多维 H 输出；末帧中平面缓存和 NPZ 切片不包含完整的 θ 方向数据。
+
+内存默认选择“服务器默认”，只指定核数等资源，Slurm 按分区默认配置分配内存。切换“手动设置”后可输入 GB。已有项目保留原资源；需要改为默认时，在作业队列选择“修改资源 → 内存 → 服务器默认”，保存后重新预检。运行中的作业不受影响。

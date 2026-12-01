@@ -55,6 +55,28 @@ def prepare(source,frame,theta,species,pixels):
     panel=snapshot_panel(snap,d['cfg']['E_MAX'],pixels,species=0)
     return dict(data=d,panel=panel,source=str(p),species=species,pixels=pixels)
 
+def draw_component(fig,ax,prepared,mode,phase_lines=True,signed_scale='symlog',compact=False):
+    from matplotlib.colors import Normalize,SymLogNorm
+    from velocity import draw_panel,add_phase_lines,PHASE_CMAP,PHASE_NORM,log10_amplitude
+    panel=prepared['panel'];c=prepared['data']['cfg']
+    z=panel.case.complex_image; cap=max(float(np.nanmax(abs(z.real))),float(np.nanmax(abs(z.imag))),1e-12)
+    signed=SymLogNorm(linthresh=cap*.01,vmin=-cap,vmax=cap) if signed_scale=='symlog' else Normalize(-cap,cap)
+    if mode=='phase':values=panel.phase;norm=PHASE_NORM;cmap=PHASE_CMAP;label='幅角 (rad)'
+    elif mode=='amplitude':
+        values=log10_amplitude(abs(z));finite=values[np.isfinite(values)]
+        hi=float(np.ceil(finite.max())) if len(finite) else 0;lo=float(np.floor(finite.min())) if len(finite) else -1
+        norm=Normalize(min(lo,hi-1),hi);cmap=CMAP;label=r'$\log_{10}|R_s|$'
+    else:values=z.real if mode=='real' else z.imag;norm=signed;cmap=CMAP;label=r'$\mathrm{Re}\,R_s$' if mode=='real' else r'$\mathrm{Im}\,R_s$'
+    im=draw_panel(ax,panel.case,0,c['E_MAX'],panel.coordinates,norm,values=values,cmap=cmap,node_alpha=.18)
+    if phase_lines:add_phase_lines(ax,im,panel)
+    ax.set(xlabel=r'$v_\parallel/v_{th,s}$',ylabel=r'$v_\perp/v_{th,s}$',title=label)
+    ax.title.set_fontsize(10);ax.xaxis.label.set_fontsize(9);ax.yaxis.label.set_fontsize(9)
+    bar=fig.colorbar(im,cax=ax.inset_axes([1.03,0,.045,1])) if compact else fig.colorbar(im,ax=ax,shrink=.9,pad=.025)
+    if mode=='phase':bar.set_ticks(np.linspace(-np.pi,np.pi,5),labels=[r'$-\pi$',r'$-\pi/2$','0',r'$+\pi/2$',r'$+\pi$'])
+    if mode in ('real','imag') and signed_scale=='symlog':
+        ticks=[-cap,-cap/10,0,cap/10,cap]
+        bar.set_ticks(ticks,labels=[f'{v:.3g}' for v in ticks]);bar.minorticks_off()
+
 def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog'):
     # Same figure object is used in the Tk canvas and PDF/PNG export.
     configure()
@@ -71,24 +93,8 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
     s=prepared['species'];species_name='电子' if c.get(f'Z_{s+1}',1)<0 else f'离子 {s+1}'
     fig.suptitle(species_name+r'  $R_s=H_{s,code}/\phi_{ref}$',x=.08,ha='left',y=.97,fontsize=16)
     fig.text(.08,.85,f"ky={c['KY']:g}   {int(c['N_ENERGY'])} × {int(c['N_XI'])}   E_MAX={c['E_MAX']:g}   t={meta['t_end']:g}   θ={meta['theta']:.6g} rad   x=0",fontsize=10,va='top')
-    z=panel.case.complex_image; cap=max(float(np.nanmax(abs(z.real))),float(np.nanmax(abs(z.imag))),1e-12)
-    signed=SymLogNorm(linthresh=cap*.01,vmin=-cap,vmax=cap) if signed_scale=='symlog' else Normalize(-cap,cap)
     for ax,mode in zip(axes,modes):
-        if mode=='phase':values=panel.phase;norm=PHASE_NORM;cmap=PHASE_CMAP;label='幅角 (rad)'
-        elif mode=='amplitude':
-            values=log10_amplitude(abs(z));finite=values[np.isfinite(values)]
-            hi=float(np.ceil(finite.max())) if len(finite) else 0;lo=float(np.floor(finite.min())) if len(finite) else -1
-            norm=Normalize(min(lo,hi-1),hi);cmap=CMAP;label=r'$\log_{10}|R_s|$'
-        else:values=z.real if mode=='real' else z.imag;norm=signed;cmap=CMAP;label=r'$\mathrm{Re}\,R_s$' if mode=='real' else r'$\mathrm{Im}\,R_s$'
-        im=draw_panel(ax,panel.case,0,c['E_MAX'],panel.coordinates,norm,values=values,cmap=cmap,node_alpha=.18)
-        if phase_lines:add_phase_lines(ax,im,panel)
-        ax.set(xlabel=r'$v_\parallel/v_{th,s}$',ylabel=r'$v_\perp/v_{th,s}$',title=label)
-        ax.title.set_fontsize(10);ax.xaxis.label.set_fontsize(9);ax.yaxis.label.set_fontsize(9)
-        bar=fig.colorbar(im,ax=ax,shrink=.9,pad=.025)
-        if mode=='phase':bar.set_ticks(np.linspace(-np.pi,np.pi,5),labels=[r'$-\pi$',r'$-\pi/2$','0',r'$+\pi/2$',r'$+\pi$'])
-        if mode in ('real','imag') and signed_scale=='symlog':
-            ticks=[-cap,-cap/10,0,cap/10,cap]
-            bar.set_ticks(ticks,labels=[f'{v:.3g}' for v in ticks]);bar.minorticks_off()
+        draw_component(fig,ax,prepared,mode,phase_lines,signed_scale)
     handles=([Line2D([],[],c='#e5ac40',label=r'$+\pi/2$'),Line2D([],[],c='#54b7d2',ls='-.',label=r'$-\pi/2$')] if phase_lines else [])
     handles+=[Line2D([],[],c='#ce2684',ls='--',label='原几何俘获–通行边界')]
     fig.legend(handles=handles,loc='lower left',bbox_to_anchor=(.07,.19 if len(modes)==1 else .065),ncol=2 if len(modes)==1 else 3,frameon=False,fontsize=9)
@@ -96,6 +102,29 @@ def figure(prepared,view='phase_amplitude',phase_lines=True,signed_scale='symlog
     if set(modes)&{'real','imag'}:note+=' 实虚部共用对称色标；'+('symlog 线性阈值=最大绝对值的 1%。' if signed_scale=='symlog' else '线性色标。')
     fig.text(.08,.02,note,fontsize=8)
     return finish(fig,preserve_lines=True)
+
+def comparison_figure(entries, phase_lines=True, signed_scale='symlog', columns=2):
+    """Arrange selected species/components without resampling or changing norms."""
+    configure()
+    from matplotlib.figure import Figure
+    from matplotlib.lines import Line2D
+    count=len(entries);columns=min(columns,count);rows=(count+columns-1)//columns
+    fig=Figure(figsize=panel_size(rows,columns),dpi=DEFAULTS['figure_dpi'])
+    axes=np.asarray(fig.subplots(rows,columns,squeeze=False)).ravel()
+    fig.subplots_adjust(left=.08,right=.91,bottom=.18 if rows==1 else .09,top=.76 if rows==1 else .88,wspace=.60,hspace=1.0)
+    fig.suptitle(r'H / φ 速度空间响应   $R_s=H_{s,code}/\phi_{ref}$',x=.08,y=.97,ha='left')
+    for ax,(prepared,mode) in zip(axes,entries):
+        draw_component(fig,ax,prepared,mode,phase_lines,signed_scale,compact=True)
+        cfg=prepared['data']['cfg'];meta=prepared['panel'].case.meta;s=prepared['species']
+        label='电子' if cfg.get(f'Z_{s+1}',1)<0 else f'离子 {s+1}'
+        ax.set_title(f"{label}  /  {int(cfg['N_ENERGY'])} × {int(cfg['N_XI'])}  /  ky={cfg['KY']:g}\n"+
+                     ax.get_title()+f"\nt={meta['t_end']:g}  θ={meta['theta']:.4g}")
+    for ax in axes[count:]:ax.set_visible(False)
+    handles=([Line2D([],[],c='#e5ac40',label=r'$+\pi/2$'),Line2D([],[],c='#54b7d2',ls='-.',label=r'$-\pi/2$')] if phase_lines else [])
+    handles.append(Line2D([],[],c='#ce2684',ls='--',label='原几何俘获–通行边界'))
+    fig.legend(handles=handles,loc='lower center',bbox_to_anchor=(.5,.025),ncol=min(3,len(handles)),frameon=False)
+    return finish(fig,preserve_lines=True)
+
 
 class HExplorer:
     def __init__(self,app,parent):

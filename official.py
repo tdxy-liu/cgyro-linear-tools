@@ -45,7 +45,7 @@ def inspect_source(source):
     names={f.name for f in p.iterdir() if f.is_file()}
     return {'directory':str(p),'files':sorted(names),'basic_missing':sorted({'out.cgyro.time','out.cgyro.grids','out.cgyro.equilibrium'}-names),
             'has_H_history':'bin.cgyro.hb' in names or 'out.cgyro.hb' in names,
-            'note':'官方 H 图需要完整 H 历史；末帧中平面缓存用于工作台扩展速度空间图。'}
+            'note':'H 结构图需要 bin.cgyro.hb（或 out.cgyro.hb）及 out.cgyro.time、out.cgyro.grids、out.cgyro.equilibrium。请打开原计算目录。'}
 
 def execute(source, types, options, utility=None):
     source=Path(source).expanduser().resolve()

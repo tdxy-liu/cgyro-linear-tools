@@ -10,6 +10,7 @@ import scan_parameters as sp
 from core import BASELINE,parse_input,replace_input,parser_path,plan,load_resource_preferences,save_resource_preferences
 from ui_layout import ScrollFrame,FlowRow,Tooltip,split_size,ThinSeparator
 from ui_controls import MenuSelect,Disclosure,action_menu
+from resource_ui import MemorySetting
 
 DIAG={'沿用输入 / 固定参数':'input','仅频率':'scalar','频率 + 场历史':'field','频率 + H + 场历史':'velocity'}
 
@@ -125,11 +126,12 @@ class ScanUI:
         heading=ttk.Frame(resource);heading.grid(row=0,column=0,columnspan=2,sticky='ew',pady=(0,6))
         ttk.Label(heading,text='每例 1 MPI',style='Hint.TLabel').pack(side='right')
         self.resource_vars={};self._resource_save_after=None;defaults=load_resource_preferences()
-        for i,(key,label) in enumerate([('partition','分区'),('threads','OMP 线程'),('memory_gb','内存 / GB'),('hours','时限 / 小时'),('parallel','最大并发')]):
+        for i,(key,label) in enumerate([('partition','分区'),('threads','OMP 线程'),('memory_gb','内存'),('hours','时限 / 小时'),('parallel','最大并发')]):
             ttk.Label(resource,text=label).grid(row=i+1,column=0,sticky='w',pady=5)
             var=tk.StringVar(value=str(defaults[key]));self.resource_vars[key]=var
             var.trace_add('write',self.resource_values_changed)
-            ttk.Entry(resource,textvariable=var,width=13).grid(row=i+1,column=1,sticky='ew',padx=(12,0),pady=3)
+            widget=MemorySetting(resource,var) if key=='memory_gb' else ttk.Entry(resource,textvariable=var,width=13)
+            widget.grid(row=i+1,column=1,sticky='ew',padx=(12,0),pady=3)
         resource.columnconfigure(1,weight=1)
         toolbar=FlowRow(right);toolbar.pack(fill='x',pady=(0,8))
         ttk.Label(toolbar,text='input.cgyro',style='Section.TLabel').pack(side='left',padx=(0,12))

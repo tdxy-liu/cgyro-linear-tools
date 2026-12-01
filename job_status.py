@@ -6,8 +6,8 @@ STATES = {'PENDING':'排队中','RUNNING':'运行中','COMPLETING':'正在结束
           'COMPLETED':'已完成','FAILED':'失败','CANCELLED':'已取消','TIMEOUT':'调度超时',
           'OUT_OF_MEMORY':'内存不足','NODE_FAIL':'节点故障','PREEMPTED':'被抢占',
           'SUSPENDED':'已暂停','REQUEUED':'重新排队','UNKNOWN':'待查询',
-          'prepared':'未提交','validated':'预检通过','submitted':'已提交'}
-ACTIVE = {'PENDING','RUNNING','COMPLETING','SUSPENDED','REQUEUED','UNKNOWN','submitted'}
+          'prepared':'未提交','validated':'预检通过','submitted':'已提交','submission_unknown':'提交待核实'}
+ACTIVE = {'PENDING','RUNNING','COMPLETING','SUSPENDED','REQUEUED','UNKNOWN','submitted','submission_unknown'}
 REASONS = {'Resources':'等待资源','Priority':'等待调度','Dependency':'等待依赖作业',
            'None':'','(null)':''}
 
@@ -51,7 +51,7 @@ def summary(rows):
     pending=sum(counts[s] for s in ('PENDING','REQUEUED','SUSPENDED'))
     running=sum(counts[s] for s in ('RUNNING','COMPLETING'))
     completed=counts['COMPLETED']
-    other=sum(counts[s] for s in ('UNKNOWN','prepared','validated','submitted'))
+    other=sum(counts[s] for s in ('UNKNOWN','prepared','validated','submitted','submission_unknown'))
     failed=len(rows)-pending-running-completed-other
     return f'排队 {pending} / 运行 {running} / 完成 {completed} / 异常 {failed} / 待查 {other}'
 
@@ -63,6 +63,8 @@ def project_state(manifest, result=None):
 
 def error_summary(error):
     text=str(error).strip()
+    if 'Submission state is uncertain' in text or 'Submission failed; intent retained' in text:
+        return '提交状态待核实，请检查作业状态。'
     if 'DefMemPerCPU' in text or 'too much memory' in text:
         return '内存申请超过分区的每核限额，请修改资源后重新预检。'
     if 'Environment setup failed' in text:return '计算环境加载失败，请检查环境脚本。'

@@ -131,7 +131,7 @@ class WorkbenchTests(unittest.TestCase):
             agent.main(payload);agent.main(payload)
             self.assertEqual(run.call_count,1)
             (root/'receipt.json').unlink()
-            with self.assertRaises(FileExistsError):agent.main(payload)
+            with self.assertRaisesRegex(RuntimeError,'uncertain'):agent.main(payload)
             self.assertEqual(run.call_count,1)
 
 if __name__=='__main__':unittest.main()

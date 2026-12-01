@@ -74,7 +74,68 @@ def inspect_source(source):
             h_info=describe(p)
         except Exception as exc:
             caps['H']=False;caps['H_report']=False;h_error=str(exc)
-    return dict(source=str(p),cfg=cfg,caps=caps,species=species,h_info=h_info,h_error=h_error)
+    return dict(source=str(p),cfg=cfg,caps=caps,species=species,h_info=h_info,h_error=h_error,files=sorted(names))
+
+
+def missing_output(info, need):
+    """Name missing files, and describe how the user can supply them."""
+    if Path(info['source']).suffix.lower() == '.npz':
+        return '此 NPZ 只保存了部分数据。请打开包含 CGYRO 输出文件的计算目录。'
+    names=set(info['files'])
+    requirements={
+        'frequency':[('out.cgyro.freq','bin.cgyro.freq')],
+        'H':[('bin.cgyro.hb','out.cgyro.hb','hb_midplane_final.c8')],
+        'H_report':[('bin.cgyro.hb','out.cgyro.hb','hb_midplane_final.c8'),('out.cgyro.freq','bin.cgyro.freq')],
+        'fields':[('bin.cgyro.phib','out.cgyro.phib')],
+        'native':[('out.cgyro.freq','bin.cgyro.freq')],
+        'H_history':[('bin.cgyro.hb','out.cgyro.hb')],
+        'ball':[('bin.cgyro.phib','out.cgyro.phib')],
+        'kxfield':[('bin.cgyro.kxky_phi','out.cgyro.kxky_phi')],
+        'flux':[('bin.cgyro.ky_flux','out.cgyro.ky_flux')],
+        'geo':[('bin.cgyro.geo','out.cgyro.geo')]}
+    required=list(requirements[need])
+    if need in ('native','H_history','ball','kxfield','flux','geo'):
+        required += [(name,) for name in ('out.cgyro.time','out.cgyro.grids','out.cgyro.equilibrium')]
+    missing=[' / '.join(group) for group in required if not names.intersection(group)]
+    text='缺少文件：'+ '、'.join(missing)+'。'
+    if need=='H_history':
+        text+='\n请打开原计算目录；仅有末帧中平面缓存或 NPZ 切片不能绘制此图。'
+    else:text+='\n请从原计算目录补齐这些文件。'
+    return text
+
+
+def h_species_for(info, options):
+    groups=options.get('h_species_groups')
+    if groups is None:
+        return [int(options.get('species',0))]  # Older saved requests.
+    if not groups or not set(groups)<={'ion','electron'}:
+        raise ValueError('请选择 H / φ 图的物种')
+    return [s for s in info['species']
+            if ('electron' if info['cfg'].get(f'Z_{s+1}',1)<0 else 'ion') in groups]
+
+
+def h_panel_batches(records, limit=6):
+    """Keep a case's species together and balance pages without orphan panels."""
+    from itertools import groupby
+    units=[]
+    for _, group in groupby(records,key=lambda row:(row[0],row[3])):
+        group=list(group)
+        units.extend(group[i:i+limit] for i in range(0,len(group),limit))
+    # Ordered partition, minimizing page count then unused space. At most
+    # `limit` units are considered per position, independent of scan size.
+    best=[None]*(len(units)+1);best[-1]=(0,0,None)
+    for i in range(len(units)-1,-1,-1):
+        count=0
+        for j in range(i,len(units)):
+            count+=len(units[j])
+            if count>limit:break
+            penalty=(limit-count)**2+(1000 if count==1 and len(records)>1 else 0)
+            candidate=(1+best[j+1][0],penalty+best[j+1][1],j+1)
+            if best[i] is None or candidate[:2]<best[i][:2]:best[i]=candidate
+    pages=[];i=0
+    while i<len(units):
+        end=best[i][2];pages.append([row for unit in units[i:end] for row in unit]);i=end
+    return pages
 
 
 def availability(sources):
@@ -82,13 +143,8 @@ def availability(sources):
     result = {}
     for key, title, group, backend, need in CATALOG:
         count = sum(bool(d['caps'].get(need)) for d in info)
-        result[key] = dict(enabled=count > 0, count=count,
-                           reason='' if count else '需要 ' + {
-                               'H':'H 输出或响应 NPZ','H_report':'频率和全物种 H 输出','fields':'完整复电势历史',
-                               'native':'原生频率、网格及平衡输出','frequency':'频率输出',
-                               'H_history':'完整 H 历史与原生元数据','ball':'复场模结构输出',
-                               'kxfield':'kxky_phi 场输出','flux':'ky_flux 通量输出',
-                               'geo':'磁几何输出'}[need])
+        reasons=list(dict.fromkeys(missing_output(d,need) for d in info if not d['caps'].get(need)))
+        result[key] = dict(enabled=count > 0, count=count, reason='' if count else '\n'.join(reasons[:3]))
         if need in ('H','H_report') and count==0:
             errors=[d['h_error'] for d in info if d['h_error']]
             if errors:result[key]['reason']=errors[0]
@@ -127,19 +183,35 @@ def generate(sources, keys, options):
         embedded.append(Path(result['path']).parent/'report.json')
         data_files.extend(str(p) for p in Path(result['path']).parent.iterdir() if p.suffix in ('.csv','.npz'))
     slices=[k[2:] for k in keys if ITEMS[k][3]=='slice']
+    if slices:
+        from hview import prepare, comparison_figure
+        import hreader
+        records=[]
+        for index,d in enumerate(info):
+            label=Path(d['source']).name
+            if not d['caps']['H']:
+                warnings.append(label+'：缺少 H，跳过速度切片');continue
+            selected=h_species_for(d,options)
+            if not selected:warnings.append(label+'：没有所选物种的 H 数据')
+            records.extend((index,d,species,mode) for mode in slices for species in selected)
+        exported=set()
+        for number,chunk in enumerate(h_panel_batches(records)):
+            cache={};entries=[];labels=[]
+            for index,d,species,mode in chunk:
+                key=(index,species)
+                if key not in cache:
+                    cache[key]=prepare(d['source'],int(options.get('frame',-1)),int(options.get('theta',0)),species,int(options.get('pixels',512)))
+                prepared=cache[key];entries.append((prepared,mode))
+                name='电子' if d['cfg'].get(f'Z_{species+1}',1)<0 else f'离子 {species+1}'
+                labels.append(Path(d['source']).name+' / '+name)
+                if key not in exported:
+                    npz=out/f'H_{index+1:03d}_s{species}.npz';hreader.export_slice(npz,prepared['data']);data_files.append(str(npz));exported.add(key)
+            cols=2 if len(entries)<=4 or len({species for _,_,species,_ in chunk})==2 else 3
+            fig=comparison_figure(entries,phase_lines=options.get('phase_lines',True),signed_scale=options.get('signed_scale','symlog'),columns=cols)
+            file=out/f'H_page_{number+1:03d}.pdf';fig.savefig(file,dpi=DEFAULTS['export_dpi']);fig.clear()
+            append(file,'H / φ / '+'; '.join(dict.fromkeys(labels)))
     for index,d in enumerate(info):
         label=Path(d['source']).name
-        if slices:
-            if not d['caps']['H']: warnings.append(label+'：缺少 H，跳过速度切片')
-            else:
-                from hview import prepare, figure
-                import hreader
-                prepared=prepare(d['source'],int(options.get('frame',-1)),int(options.get('theta',0)),
-                                 int(options.get('species',0)),int(options.get('pixels',512)))
-                fig=figure(prepared,view=slices,phase_lines=options.get('phase_lines',True),signed_scale=options.get('signed_scale','symlog'))
-                file=out/f'H_{index+1:03d}.pdf';fig.savefig(file,dpi=DEFAULTS['export_dpi']);fig.clear()
-                append(file,label+' / H 响应')
-                npz=out/f'H_{index+1:03d}.npz';hreader.export_slice(npz,prepared['data']);data_files.append(str(npz))
         native=[k for k in keys if ITEMS[k][3]=='native']
         eligible=[k for k in native if d['caps'][ITEMS[k][4]]]
         warnings.extend(label+'：'+ITEMS[k][1]+' 缺少输出，已跳过' for k in native if k not in eligible)

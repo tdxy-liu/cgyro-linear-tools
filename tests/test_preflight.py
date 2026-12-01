@@ -54,7 +54,7 @@ class PreflightTests(unittest.TestCase):
         digest=agent.sha(script)
         payload=dict(files={'submit.sbatch':base64.b64encode(b'new').decode()},replace_scripts={'submit.sbatch':[digest]})
         (self.root/'submit_intent.json').write_text('{}')
-        with self.assertRaisesRegex(AssertionError,'submitted'):agent.install_preflight_files(self.root,payload)
+        with self.assertRaisesRegex(RuntimeError,'submitted'):agent.install_preflight_files(self.root,payload)
         self.assertEqual(script.read_bytes(),b'old')
         (self.root/'submit_intent.json').unlink()
         agent.install_preflight_files(self.root,payload)
@@ -66,7 +66,7 @@ class PreflightTests(unittest.TestCase):
         for name in ['input.cgyro','submit.sbatch']:
             f=self.root/name;f.write_bytes(b'old')
             payload=dict(files={name:base64.b64encode(b'new').decode()},replace_scripts={name:['unexpected']})
-            with self.assertRaisesRegex(AssertionError,'Remote file differs'):agent.install_preflight_files(self.root,payload)
+            with self.assertRaisesRegex(RuntimeError,'Remote file differs'):agent.install_preflight_files(self.root,payload)
             self.assertEqual(f.read_bytes(),b'old')
 
     def test_preflight_migrates_pending_script_and_retries(self):

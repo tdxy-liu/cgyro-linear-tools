@@ -13,50 +13,7 @@ from linear_workflow import CATALOG, availability, generate, export_bundle
 
 
 
-class PDFPreview(ttk.Frame):
-    def __init__(self,parent):
-        super().__init__(parent,style='Card.TFrame')
-        self.doc=None;self.path=None;self.page=0;self.pending=None;self.image=None
-        self.palette=parent.winfo_toplevel()._cgyro_theme['palette']
-        self.canvas=tk.Canvas(self,background=self.palette.get('page',self.palette['surface']),highlightthickness=0)
-        self.canvas.pack(fill='both',expand=True)
-        nav=ttk.Frame(self,padding=(12,8),style='Card.TFrame');nav.pack(fill='x')
-        ttk.Button(nav,text='‹',width=3,command=lambda:self.turn(-1)).pack(side='left')
-        self.caption=tk.StringVar(value='预览');ttk.Label(nav,textvariable=self.caption,style='Card.TLabel').pack(side='left',padx=14)
-        ttk.Button(nav,text='›',width=3,command=lambda:self.turn(1)).pack(side='left')
-        self.canvas.bind('<Configure>',self.resize)
-        self.bind('<Destroy>',lambda e:self.close() if e.widget is self else None)
-
-    def open(self,path,page=0):
-        import fitz
-        self.close();self.path=str(path);self.doc=fitz.open(path);self.page=max(0,min(int(page),len(self.doc)-1));self.render()
-
-    def close(self):
-        if self.pending:self.after_cancel(self.pending);self.pending=None
-        if self.doc:self.doc.close();self.doc=None
-
-    def resize(self,event=None):
-        if self.pending:self.after_cancel(self.pending)
-        self.pending=self.after(100,self.render)
-
-    def turn(self,delta):
-        if self.doc:self.page=max(0,min(len(self.doc)-1,self.page+delta));self.render()
-
-    def render(self):
-        self.pending=None;self.canvas.delete('all')
-        w=max(1,self.canvas.winfo_width());h=max(1,self.canvas.winfo_height())
-        if not self.doc:
-            self.canvas.create_text(w/2,h/2-20,text='图像预览',fill=self.palette['fg'],font=(self.winfo_toplevel().family,-16,'bold'))
-            self.canvas.create_text(w/2,h/2+20,text='尚未绘制图像',fill=self.palette['muted'],font=(self.winfo_toplevel().family,-14))
-            return
-        if w<50 or h<50:return
-        from PIL import Image,ImageTk
-        import fitz
-        p=self.doc[self.page];scale=min((w-36)/p.rect.width,(h-30)/p.rect.height,2)
-        pix=p.get_pixmap(matrix=fitz.Matrix(scale,scale),alpha=False)
-        self.image=ImageTk.PhotoImage(Image.frombytes('RGB',[pix.width,pix.height],pix.samples),master=self)
-        self.canvas.create_image(w/2,h/2,image=self.image)
-        self.caption.set(f'{self.page+1} / {len(self.doc)}')
+from pdf_preview import PDFPreview
 
 
 class WorkflowUI:
@@ -155,6 +112,14 @@ class WorkflowUI:
                 group=section
                 holder=Disclosure(choices.body,section,expanded=True);holder.pack(fill='x',pady=(0,8))
                 self.diagnostic_sections[section]=holder
+                if section=='速度空间':
+                    species_row=ttk.Frame(holder.body);species_row.pack(fill='x',pady=(0,8))
+                    ttk.Label(species_row,text='H / φ 物种',style='Hint.TLabel').pack(anchor='w')
+                    self.h_species_groups={};self.h_species_checks={}
+                    for role,label in [('ion','离子'),('electron','电子')]:
+                        var=tk.BooleanVar(value=True);self.h_species_groups[role]=var
+                        check=ttk.Checkbutton(species_row,text=label,variable=var,state='disabled')
+                        check.pack(side='left',padx=(0,8));self.h_species_checks[role]=check
             var=tk.BooleanVar(value=False);self.plot_choices[key]=var
             check=ttk.Checkbutton(holder.body,text=title,variable=var,state='disabled');check.pack(anchor='w',fill='x')
             Tooltip(check,lambda k=key:self.option_help(k));self.plot_checks[key]=check;self.diagnostic_titles[key]=(title,section)
@@ -213,6 +178,10 @@ class WorkflowUI:
             for key,cap in self.capabilities.items():
                 self.plot_checks[key].configure(state='normal' if cap['enabled'] else 'disabled')
                 if not cap['enabled']:self.plot_choices[key].set(False)
+            roles={('electron' if d['cfg'].get(f'Z_{s+1}',1)<0 else 'ion')
+                   for d in self.source_info if d['caps']['H'] for s in d['species']}
+            for role,check in self.h_species_checks.items():
+                check.configure(state='normal' if role in roles else 'disabled')
             cfg=self.source_info[0]['cfg'];ns=int(cfg.get('N_SPECIES',1))
             species=self.source_info[0]['species']
             if changed:
@@ -230,9 +199,9 @@ class WorkflowUI:
         win=tk.Toplevel(self);self.parameter_window=win;win.title('绘图参数');win.geometry('620x680');win.transient(self)
         scroll=self.scroll(win);scroll.pack(fill='both',expand=True,padx=20,pady=16)
         ttk.Label(scroll.body,textvariable=self.h_hint,style='Hint.TLabel',wraplength=540).pack(anchor='w',pady=(0,8))
-        groups=[('速度空间与切片',[('frame','帧索引（-1 为末帧）'),('theta','θ 索引（从 0 开始）'),('species','物种索引（从 0 开始）'),('pixels','重建采样数'),('signed_scale','实部 / 虚部色标')]),
+        groups=[('速度空间与切片',[('frame','帧索引（-1 为末帧）'),('theta','θ 索引（从 0 开始）'),('species','H 结构图物种索引'),('pixels','重建采样数'),('signed_scale','实部 / 虚部色标')]),
                 ('扫描与收敛',[('axis','扫描横轴'),('ref_ne','参考网格 N_ENERGY'),('ref_nxi','参考网格 N_XI'),('start','时间起点'),('rank','DMD 秩'),('train_fraction','DMD 训练比例'),('ion_species','对照图的离子索引')]),
-                ('模结构与场',[('field','场索引（0:φ  1:A∥  2:B∥）'),('ie','能量索引'),('w','平均时间窗（如 0.5 或 100,200）'),('memory_limit_mb','完整历史单文件上限 / MB')])]
+                ('模结构与场',[('field','场索引（0:φ  1:A∥  2:B∥）'),('ie','能量索引'),('w','平均时间窗（如 0.5 或 100,200）'),('memory_limit_mb','DMD 与场历史内存上限 / MB')])]
         for title,fields in groups:
             frame=ttk.LabelFrame(scroll.body,text=title);frame.pack(fill='x',pady=(0,14));frame.columnconfigure(0,minsize=230);frame.columnconfigure(1,weight=1)
             for i,(key,label) in enumerate(fields):
@@ -258,12 +227,13 @@ class WorkflowUI:
         native=dict(field=int(p['field']),ie=int(p['ie']),theta=result['theta'],w=p['w'],memory_limit_mb=int(p['memory_limit_mb']))
         native.update(extra)
         result.update(axis=p['axis'],start=float(p['start']),train_fraction=float(p['train_fraction']),reference_grid=[int(p['ref_ne']),int(p['ref_nxi'])],
-                      signed_scale=p['signed_scale'],phase_lines=self.phase_lines.get(),native=native)
+                      signed_scale=p['signed_scale'],phase_lines=self.phase_lines.get(),native=native,
+                      h_species_groups=[k for k,v in self.h_species_groups.items() if v.get()])
         return result
 
     def update_parameter_summary(self):
         p=self.params;frame='末帧' if p['frame'].get()=='-1' else '帧 '+p['frame'].get()
-        self.params_summary.set(frame+' / 物种 '+p['species'].get()+(' / ±π/2 等相位线' if self.phase_lines.get() else ''))
+        self.params_summary.set(frame+(' / ±π/2 等相位线' if self.phase_lines.get() else ''))
         if self.source_info:
             h=self.source_info[0].get('h_info')
             if h is not None:
@@ -409,6 +379,7 @@ class WorkflowUI:
 
     def workspace_record(self):
         return dict(app_id=APP_ID,schema=2,sources=self.sources,diagnostics=[k for k,v in self.plot_choices.items() if v.get()],
+                    h_species_groups=[k for k,v in self.h_species_groups.items() if v.get()],
                     parameters={k:v.get() for k,v in self.params.items()},phase_lines=self.phase_lines.get(),native_extra=self.native_extra.get(),
                     export_order=[self.export_items[k] for k in self.export_list.get_children()],export_selected=[self.export_items[k] for k in self.export_list.selection()])
 
@@ -420,6 +391,7 @@ class WorkflowUI:
                 if key in h:self.params[key].set(str(h[key]))
         else:
             sources=record.get('sources',[])
+            for k,v in self.h_species_groups.items():v.set(k in record.get('h_species_groups',['ion','electron']))
             for key,value in record.get('parameters',{}).items():
                 if key in self.params:self.params[key].set(str(value))
             self.phase_lines.set(record.get('phase_lines',True));self.native_extra.set(record.get('native_extra','{}'))

@@ -127,7 +127,7 @@ def main(spec):
     if pages:
         book=fitz.open();toc=[]
         for kind,file in pages:
-            with fitz.open(file) as p:toc.append([1,kind+' · '+PLOTS[kind][0],len(book)+1]);book.insert_pdf(p)
+            with fitz.open(file) as p:toc.append([1,kind+' / '+PLOTS[kind][0],len(book)+1]);book.insert_pdf(p)
         book.set_toc(toc);book.set_metadata({'title':'GACODE 官方工具诊断','author':'CGYRO Linear Workbench'});book.save(out/'report.pdf')
         for i,page in enumerate(book):page.get_pixmap(dpi=DEFAULTS['export_dpi']).save(out/f'page_{i+1:03d}.png')
         dump(out/'report.json',dict(id=spec['id'],pages=len(book),case_count=1,options=options,warnings=errors,sources=[provenance],kind='official'));book.close()

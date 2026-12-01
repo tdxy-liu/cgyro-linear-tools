@@ -107,7 +107,17 @@ def velocity(folder,cfg,nt):
     roots=spline.derivative().roots(extrapolate=False); bmax=max(spline(np.r_[theta,roots[np.isfinite(roots)]]))
     return response,energy,xi,dict(theta=float(theta[ith]),xi_tp=float(np.sqrt(max(0,1-b[ith]/bmax))))
 
-def dmd(source,rank=2,start=20,train_fraction=.75):
+def dmd_memory_bytes(samples,features,train_fraction):
+    """Conservative working-set estimate for exact SVD and all reconstructed outputs."""
+    training=int(samples*train_fraction)-1
+    k=min(features,max(0,training))
+    complex_bytes=16
+    histories=16*complex_bytes*samples*features
+    svd_workspace=8*complex_bytes*(k*(features+max(0,training))+k*k)
+    return histories+svd_workspace+64*1024**2
+
+
+def dmd(source,rank=2,start=20,train_fraction=.75,memory_limit_mb=1024):
     d=load_result(source,load_velocity=False); cfg=d['cfg']; p=Path(source);folder=p if p.is_dir() else p.parent
     if not 1<=rank<=32 or not .5<=train_fraction<=.9: raise ValueError('DMD 秩 1–32；训练比例 0.5–0.9')
     nr,nth=int(cfg['N_RADIAL']),int(cfg['N_THETA'])
@@ -116,11 +126,22 @@ def dmd(source,rank=2,start=20,train_fraction=.75):
     if not path.exists(): raise ValueError('缺少 bin.cgyro.phib；需 FIELD_PRINT_FLAG=1 并下载场历史')
     expected=len(d['t'])*nr*nth*16
     if path.stat().st_size!=expected: raise ValueError('场历史尺寸与时间输出不一致')
-    phi=np.memmap(path,dtype='<c16',mode='r',shape=(len(d['t']),nr*nth))
-    use=d['t']>=start
+    budget=float(memory_limit_mb)
+    if not np.isfinite(budget) or budget<1 or not np.isfinite(start):
+        raise ValueError('DMD 时间起点和内存上限必须为有效数值')
+    first=int(np.searchsorted(d['t'],start,side='left'))
+    estimate=dmd_memory_bytes(len(d['t'])-first,nr*nth,train_fraction)
+    if estimate>budget*1024**2:
+        raise MemoryError(f'DMD 预计需要 {estimate/1024**2:.0f} MB，超过 {budget:g} MB 内存上限；请缩短时间范围或提高内存上限。')
     engine=module(HERE/'numerics/modal_core.py','workbench_dmd_core')
-    p=engine.prepare(d['t'][use],np.asarray(phi[use]),np.ones(nr*nth),train_fraction=train_fraction)
-    if rank>=p['ntrain']-1: raise ValueError('训练样本不足以支持所选秩')
-    record,extra=engine.fit(p,rank)
+    phi=np.memmap(path,dtype='<c16',mode='r',shape=(len(d['t']),nr*nth))
+    try:
+        p=engine.prepare(d['t'][first:],np.asarray(phi[first:]),np.ones(nr*nth),train_fraction=train_fraction)
+        if rank>=p['ntrain']-1: raise ValueError('训练样本不足以支持所选秩')
+        record,extra=engine.fit(p,rank)
+    finally:
+        phi._mmap.close()
+    record['memory_limit_mb']=budget
+    record['estimated_peak_bytes']=estimate
     record['source']=str(path); record['observable']='完整复电势；不是 H/phi 的归一化比值'
     return record,extra

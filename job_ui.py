@@ -7,9 +7,14 @@ from core import (DATA,project,read,remote,delete_projects,project_configuration
 from job_status import case_rows,project_state,summary,error_summary
 from ui_layout import FlowRow,ThinSeparator,Tooltip
 from ui_controls import action_menu
+from resource_ui import MemorySetting
 
-RESOURCE_FIELDS=[('partition','分区'),('threads','OMP 线程'),('memory_gb','内存 / GB'),
+RESOURCE_FIELDS=[('partition','分区'),('threads','OMP 线程'),('memory_gb','内存'),
                  ('hours','时限 / 小时'),('parallel','最大并发')]
+
+def memory_label(resources):
+    return '服务器默认' if resources.get('memory_gb') is None else str(resources['memory_gb'])+' GB'
+
 
 class JobUI:
     def build_jobs(self):
@@ -18,6 +23,7 @@ class JobUI:
         self.button(bar,'刷新项目',self.refresh_projects)
         self.button(bar,'载入配置',self.load_project_configuration)
         self.job_resource_button=self.button(bar,'修改资源',self.edit_project_resources)
+        self.job_retry_button=self.button(bar,'修改后重算',self.retry_failed_cases)
         self.button(bar,'删除项目',self.remove_projects)
         more=action_menu(bar,[('回收站',self.project_trash),('项目详情',self.project_details),
                              ('打开项目目录',self.open_project_directory),('查看提交脚本',self.show_project_script)],guard=self.guard)
@@ -41,24 +47,33 @@ class JobUI:
         self.case_table.configure(height=7)
         action=FlowRow(self.job_tab);action.pack(side='bottom',before=panes,fill='x',pady=(10,0))
         self.job_buttons={}
-        for key,label in [('preflight','预检'),('submit','提交算例'),('status','检查作业状态'),('download','下载并导入结果')]:
+        for key,label in [('preflight','预检'),('submit','提交算例'),('status','检查作业状态'),('download','载入结果并绘图')]:
             self.job_buttons[key]=self.button(action,label,lambda a=key:self.job_action(a),key=='submit')
         Tooltip(self.job_buttons['preflight'],'检查输入、计算环境和资源，不启动计算。')
+        Tooltip(self.job_buttons['download'],'载入所选算例；未选择时载入项目中可读取的结果。本机数据直接读取，SSH 数据按所选算例下载。')
+        Tooltip(self.job_retry_button,'修改所选失败算例；未选择时使用全部失败项。')
         self.download_diag=tk.BooleanVar(value=True)
         ttk.Checkbutton(action,text='包含末帧 H 与场历史',variable=self.download_diag).pack(side='left',padx=8)
         self.refresh_projects()
 
     def refresh_projects(self):
         keep=self.jobs.selection();self.jobs.delete(*self.jobs.get_children())
-        for file in sorted((DATA/'projects').glob('*/manifest.json'),key=lambda p:p.stat().st_mtime,reverse=True):
+        failures=[]
+        for file in sorted((DATA/'projects').glob('*/manifest.json'),reverse=True):
             if (file.parent/'deleted.json').exists():continue
-            m=read(file);r=m['resources'];statefile=file.parent/'status.json'
-            result=read(statefile) if statefile.exists() else None
-            self.jobs.insert('','end',iid=m['id'],values=[m['name'],m['id'],len(m['cases']),project_state(m,result),
-                    m.get('job_id','—'),f"1 MPI × {r['threads']} OMP / {r['memory_gb']} GB / 并发 {r['parallel']}"])
+            try:
+                m=read(file);r=m['resources'];statefile=file.parent/'status.json'
+                result=read(statefile) if statefile.exists() else None
+                self.jobs.insert('','end',iid=m['id'],values=[m['name'],m['id'],len(m['cases']),project_state(m,result),
+                        m.get('job_id','—'),f"1 MPI × {r['threads']} OMP / {memory_label(r)} / 并发 {r['parallel']}"])
+            except (OSError,ValueError,KeyError,TypeError,tk.TclError) as error:
+                failures.append(str(file)+': '+str(error))
         self.jobs.selection_set([key for key in keep if self.jobs.exists(key)])
         self.jobs.configure(height=min(max(len(self.jobs.get_children()),2),6))
         self.show_project()
+        if failures:
+            self.history.extend(failures)
+            self.job_notice.set(f'{len(failures)} 个项目记录无法读取，请查看操作日志。')
 
     def job_id(self):
         ids=self.jobs.selection()
@@ -70,12 +85,13 @@ class JobUI:
         self.case_table.delete(*self.case_table.get_children())
         for button in self.job_buttons.values():button.state(['disabled'])
         self.job_resource_button.state(['disabled'])
+        if hasattr(self,'job_retry_button'):self.job_retry_button.state(['disabled'])
         if len(self.jobs.selection())!=1:
             self.job_heading.set('请选择一个项目');self.job_resources.set('');self.job_notice.set('');return
         pid=self.job_id();m=read(project(pid)/'manifest.json');r=m['resources']
         result=read(project(pid)/'status.json') if (project(pid)/'status.json').exists() else None
         self.job_heading.set(m['name']+' / '+pid)
-        self.job_resources.set(f"分区 {r['partition']} / {r['threads']} OMP / {r['memory_gb']} GB / {r['hours']} 小时 / 最大并发 {r['parallel']}")
+        self.job_resources.set(f"分区 {r['partition']} / {r['threads']} OMP / {memory_label(r)} / {r['hours']} 小时 / 最大并发 {r['parallel']}")
         rows=case_rows(m,result)
         for row in rows:self.case_table.insert('','end',iid=row['case'],values=[row[k] for k in ('case','ky','ne','nxi','label','elapsed','reason')])
         notice=self.job_feedback.get(pid)
@@ -83,32 +99,57 @@ class JobUI:
             if result:notice=summary(rows)
             elif m['status']=='validated':notice=f"预检通过，{len(rows)} 个算例可提交"
             elif m['status']=='submitted':notice=f"已提交 {len(rows)} 个算例，作业号 {m.get('job_id','—')}"
+            elif m['status']=='submission_unknown':notice='提交状态待核实，请检查作业状态。'
             else:notice='尚未预检'
         self.job_notice.set(notice)
         if self.busy:return
         if m['status'] in ('prepared','validated'):
             self.job_buttons['preflight'].state(['!disabled']);self.job_resource_button.state(['!disabled'])
         if m['status']=='validated':self.job_buttons['submit'].state(['!disabled'])
+        if m['status'] in ('validated','submitted','submission_unknown'):
+            self.job_buttons['status'].state(['!disabled'])
         if m['status']=='submitted':
-            self.job_buttons['status'].state(['!disabled']);self.job_buttons['download'].state(['!disabled'])
+            self.job_buttons['download'].state(['!disabled'])
+            if hasattr(self,'job_retry_button'):self.job_retry_button.state(['!disabled'])
 
     def job_action(self,action):
         pid=self.job_id();m=read(project(pid)/'manifest.json');diag=self.download_diag.get()
+        chosen=list(self.case_table.selection()) or None
         if action=='submit' and m['status']!='validated':raise ValueError('请先对这批输入执行预检。')
         self.job_feedback.pop(pid,None)
         def done(value):
             if action=='preflight':notice=f"预检通过，{value['checked']} 个算例可提交"
             elif action=='submit':notice=f"已提交 {value['case_count']} 个算例，作业号 {value['job_id']}"
-            elif action=='status':notice=summary(case_rows(read(project(pid)/'manifest.json'),value))
+            elif action=='status':
+                notice='提交状态待核实，请查看操作日志。' if value.get('unknown_submission') else summary(case_rows(read(project(pid)/'manifest.json'),value))
             else:
                 notice=f"已导入 {value['imported']} 个算例，跳过 {len(value.get('skipped',[]))} 个"
                 self.refresh_results()
             self.job_feedback[pid]=notice;self.show_project();self.status.set(notice)
+            if action=='download':
+                sources=value.get('sources',[])
+                if sources:
+                    self.tabs.select(self.plot_page);self.set_sources(sources)
+                else:
+                    self.job_feedback[pid]='所选算例尚无可读取的结果，请检查作业状态。'
+                    self.show_project();self.status.set(self.job_feedback[pid])
         def failed(error):
             self.job_feedback[pid]=error_summary(error);self.show_project();self.status.set(self.job_feedback[pid])
-        self.run({'preflight':'预检输入、环境和资源','submit':'提交 Slurm 数组','status':'读取队列与停止原因','download':'回收计算输出'}[action],
-                 lambda:remote(pid,action,diag),done,on_error=failed)
+        from project_actions import result_sources
+        task=(lambda:result_sources(pid,chosen,diag)) if action=='download' else (lambda:remote(pid,action,diag))
+        self.run({'preflight':'预检输入、环境和资源','submit':'提交 Slurm 数组','status':'读取队列与停止原因','download':'载入计算结果'}[action],
+                 task,done,on_error=failed)
         self.show_project()
+
+    def retry_failed_cases(self):
+        if self.busy:raise ValueError('请等待当前操作完成')
+        if getattr(self,'retry_window',None) and self.retry_window.winfo_exists():
+            self.retry_window.lift();return
+        from project_actions import retry_selection
+        from retry_ui import open_retry
+        pid=self.job_id();chosen=list(self.case_table.selection()) or None
+        self.run('读取失败算例',lambda:retry_selection(pid,chosen),lambda result:open_retry(self,*result),
+                 on_error=lambda error:self.job_notice.set(error_summary(error)))
 
     def remove_projects(self):
         if self.busy:raise ValueError('请等待当前操作完成')
@@ -151,7 +192,8 @@ class JobUI:
         for i,(key,label) in enumerate(RESOURCE_FIELDS):
             ttk.Label(frame,text=label).grid(row=i,column=0,sticky='w',pady=5)
             variables[key]=tk.StringVar(value=str(m['resources'][key]))
-            ttk.Entry(frame,textvariable=variables[key],width=25).grid(row=i,column=1,sticky='ew',padx=(16,0),pady=5)
+            widget=MemorySetting(frame,variables[key]) if key=='memory_gb' else ttk.Entry(frame,textvariable=variables[key],width=25)
+            widget.grid(row=i,column=1,sticky='ew',padx=(16,0),pady=5)
         ttk.Label(frame,text='保存后需重新预检',style='Hint.TLabel').grid(row=5,column=0,columnspan=2,sticky='w',pady=8)
         buttons=FlowRow(frame);buttons.grid(row=6,column=0,columnspan=2,sticky='ew')
         def save():

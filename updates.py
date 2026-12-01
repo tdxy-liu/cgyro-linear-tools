@@ -14,6 +14,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import socket
+import ssl
+from urllib.error import HTTPError, URLError
 import urllib.request
 from urllib.parse import urlparse
 import zipfile
@@ -23,6 +26,50 @@ DEFAULT_REPOSITORY = 'tdxy-liu/cgyro-linear-tools'
 
 MAX_ARCHIVE = 128 * 1024**2
 MAX_EXPANDED = 512 * 1024**2
+
+
+class UpdateError(RuntimeError):
+    """A safe UI message plus structured diagnostics without URL credentials."""
+    MESSAGES = {
+        'dns': '无法解析更新服务器或代理地址，请检查网络和代理设置。',
+        'timeout': '连接更新服务器超时，请稍后重试。',
+        'tls': '更新服务器证书校验失败，请检查系统时间和证书配置。',
+        'rate_limit': '更新服务器请求过于频繁，请稍后重试。',
+        'forbidden': '更新服务器拒绝访问，请检查发布源及网络访问权限。',
+        'http': '更新服务器返回错误，请稍后重试。',
+        'network': '无法连接更新服务器，请检查网络和代理设置。',
+    }
+
+    def __init__(self, code, host, stage, status=None):
+        self.code, self.host, self.stage, self.status = code, host, stage, status
+        super().__init__(self.MESSAGES[code] + '\n无法联网时，可使用“导入更新包”。')
+
+
+def network_call(fn, url, stage):
+    try:
+        return fn()
+    except (URLError, socket.gaierror, TimeoutError, ssl.SSLError, ConnectionError) as error:
+        reason = error.reason if isinstance(error, URLError) else error
+        status = error.code if isinstance(error, HTTPError) else None
+        if status:
+            limited=status==429 or (status==403 and error.headers and error.headers.get('X-RateLimit-Remaining')=='0')
+            code = 'rate_limit' if limited else 'forbidden' if status==403 else 'http'
+        elif isinstance(reason, socket.gaierror):
+            code = 'dns'
+        elif isinstance(reason, TimeoutError):
+            code = 'timeout'
+        elif isinstance(reason, ssl.SSLError):
+            code = 'tls'
+        else:
+            code = 'network'
+        failure = UpdateError(code, urlparse(url).hostname, stage, status)
+        # Do not persist the exception string: proxy failures can contain credentials.
+        try:
+            dump(DATA/'updates/last_error.json', dict(code=code, host=failure.host,
+                                                     stage=stage, http_status=status))
+        except OSError:
+            pass
+        raise failure from None
 
 def version_tuple(value):
     if not isinstance(value, str) or not re.fullmatch(r'\d+\.\d+\.\d+', value):
@@ -46,8 +93,9 @@ def opener():
 
 def get_json(url):
     req = urllib.request.Request(https(url), headers={'User-Agent':'CGYRO-Linear/'+VERSION, 'Accept':'application/json'})
-    with opener().open(req, timeout=20) as res:
-        https(res.geturl()); raw = res.read(2*1024**2+1)
+    with network_call(lambda:opener().open(req,timeout=20),url,'manifest') as res:
+        https(res.geturl())
+        raw=network_call(lambda:res.read(2*1024**2+1),url,'manifest')
     if len(raw)>2*1024**2: raise ValueError('发布清单过大')
     return json.loads(raw)
 
@@ -91,9 +139,9 @@ def download(m, progress=lambda s:None):
     path=Path(name);digest=hashlib.sha256();total=0
     try:
         req=urllib.request.Request(m['url'],headers={'User-Agent':'CGYRO-Linear/'+VERSION})
-        with opener().open(req,timeout=30) as res, path.open('wb') as f:
+        with network_call(lambda:opener().open(req,timeout=30),m['url'],'download') as res, path.open('wb') as f:
             https(res.geturl())
-            while chunk:=res.read(1024**2):
+            while chunk:=network_call(lambda:res.read(1024**2),m['url'],'download'):
                 total+=len(chunk)
                 if total>m['size']: raise ValueError('下载尺寸超出发布清单')
                 f.write(chunk);digest.update(chunk);progress(f'下载 {total/1024**2:.1f} / {m["size"]/1024**2:.1f} MiB')
@@ -113,7 +161,6 @@ def stage(archive, m, progress=lambda s:None):
     if digest.hexdigest()!=m['sha256']: raise ValueError('包 SHA256 校验失败')
     root=DATA/'updates';root.mkdir(parents=True,exist_ok=True)
     target=root/'versions'/(m['version']+'-'+m['sha256'][:12]); target.parent.mkdir(exist_ok=True)
-    if target.exists(): raise ValueError('该版本已准备好，可直接启用或回退；无需重复安装')
     temp=Path(tempfile.mkdtemp(prefix='staging-',dir=root))
     try:
         with zipfile.ZipFile(archive) as z:
@@ -128,19 +175,20 @@ def stage(archive, m, progress=lambda s:None):
                 key=i.filename.casefold()
                 if key in seen:raise ValueError('包中存在重复路径')
                 seen.add(key)
+            if target.exists():
+                verify_existing(target,z,infos)
+                validate_app(target,m)
+                record=dict(path=str(target),version=m['version'],sha256=m['sha256'])
+                dump(root/'staged.json',record)
+                return record
             for i in infos:
                 dest=temp.joinpath(*PurePosixPath(i.filename).parts)
                 if i.is_dir():dest.mkdir(parents=True,exist_ok=True);continue
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 with z.open(i) as src,dest.open('wb') as dst:shutil.copyfileobj(src,dst,1024**2)
-        app=temp/'cgyro_linear'; identity=read(app/'release.json')
-        if identity.get('app_id')!=APP_ID or identity.get('version')!=m['version']:raise ValueError('包内身份/版本与发布清单不一致')
-        if not (app/'app.py').is_file() or not (app/'desktop.py').is_file():raise ValueError('发布包不完整')
-        # Verify environment and syntax before allowing activation, without running the new GUI.
+        app=temp/'cgyro_linear'
         progress('校验新版本依赖与代码')
-        result=subprocess.run([sys.executable,str(app/'check_environment.py')],capture_output=True,text=True,timeout=60)
-        if result.returncode:raise ValueError('新版本依赖检查失败；原版本保持不变\n'+result.stdout+result.stderr)
-        for p in app.glob('*.py'):compile(p.read_bytes(),str(p),'exec')
+        validate_app(app,m)
         app.rename(target)
         record=dict(path=str(target), version=m['version'], sha256=m['sha256'])
         dump(root/'staged.json',record)
@@ -148,6 +196,38 @@ def stage(archive, m, progress=lambda s:None):
     finally:
         if temp.resolve().is_relative_to(root.resolve()) and temp.name.startswith('staging-'):
             shutil.rmtree(temp)
+
+
+def verify_existing(target,bundle,infos):
+    if target.is_symlink() or target.resolve().parent!=(DATA/'updates/versions').resolve():
+        raise ValueError('更新目录无效')
+    expected={PurePosixPath(i.filename).relative_to('cgyro_linear').as_posix():i
+              for i in infos if not i.is_dir()}
+    actual=set()
+    for path in target.rglob('*'):
+        if path.is_symlink():raise ValueError('已准备的更新包含非法链接')
+        if path.is_file() and '__pycache__' not in path.relative_to(target).parts:
+            actual.add(path.relative_to(target).as_posix())
+    if actual!=set(expected):raise ValueError('已准备的更新文件不完整或已变化')
+    for relative,entry in expected.items():
+        with (target/relative).open('rb') as local,bundle.open(entry) as source:
+            while True:
+                block=source.read(1024**2)
+                if local.read(len(block) or 1)!=block:
+                    raise ValueError('已准备的更新文件不完整或已变化')
+                if not block:break
+
+
+def validate_app(app,manifest):
+    identity=read(app/'release.json')
+    if identity.get('app_id')!=APP_ID or identity.get('version')!=manifest['version']:
+        raise ValueError('包内身份/版本与发布清单不一致')
+    if not (app/'app.py').is_file() or not (app/'desktop.py').is_file():
+        raise ValueError('发布包不完整')
+    result=subprocess.run([sys.executable,str(app/'check_environment.py')],capture_output=True,text=True,timeout=60)
+    if result.returncode:
+        raise ValueError('新版本依赖检查失败；原版本保持不变\n'+result.stdout+result.stderr)
+    for file in app.glob('*.py'):compile(file.read_bytes(),str(file),'exec')
 
 def install(m,progress=lambda s:None):
     p=download(m,progress)

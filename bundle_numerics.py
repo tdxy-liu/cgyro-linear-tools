@@ -67,7 +67,7 @@ PHASE_NORM=Normalize(-np.pi,np.pi)
         '    if cutoff in (8,16):\n        ax.set_xticks([-2, -1, 0, 1, 2] if cutoff == 8 else [-4, -2, 0, 2, 4])\n        ax.set_yticks([0, 1, 2] if cutoff == 8 else [0, 2, 4])\n    else:\n        from matplotlib.ticker import MaxNLocator\n        ax.xaxis.set_major_locator(MaxNLocator(5));ax.yaxis.set_major_locator(MaxNLocator(3))',
     }
     for old,new in edits.items():
-        assert old in code,old
+        if old not in code:raise RuntimeError('Missing source fragment: '+old)
         code=code.replace(old,new)
     (dest/'velocity.py').write_text(code,encoding='utf-8')
     provenance.append(dict(adaptation='Dynamic species count and selected contour species; generic velocity-axis ticks. Interpolation formulas and contour algorithm unchanged.',replacements=edits))

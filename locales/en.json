@@ -391,7 +391,7 @@
     "操作未完成": "Operation failed",
     "正在处理": "Working",
     "操作尚未结束": "Operation in progress",
-    "请等待当前操作完成": "Please wait for the current operation to finish",
+    "请等待当前操作完成": "Wait for the current operation to finish",
     "请等待当前操作完成。": "Please wait for the current operation to finish.",
     "等待当前操作完成后再关闭。": "Wait for the current operation to finish before closing.",
     "先检查发布源，确认有更高版本": "Check the release source for a newer version first",
@@ -701,7 +701,67 @@
     "连接超时，请检查服务器连接后重试。": "Connection timed out. Check the server connection and retry.",
     "服务器认证失败，请检查连接凭据。": "Server authentication failed. Check your credentials.",
     "服务器文件与当前项目不一致，请查看操作日志。": "Server files differ from the project. See the operation log.",
-    "操作未完成，请查看操作日志。": "Operation did not complete. See the operation log."
+    "操作未完成，请查看操作日志。": "Operation did not complete. See the operation log.",
+    "提交回执与项目不匹配，请检查作业状态。": "Submission receipt does not match the project. Check job status.",
+    "大文件下载请使用本机 Slurm 或 SSH 连接。": "Use local Slurm or SSH for large downloads.",
+    "请先检查作业状态，确认提交结果。": "Check job status to confirm the submission first.",
+    "项目已提交或提交状态待核实，不能重新预检。": "This project is submitted or awaiting reconciliation; preflight is disabled.",
+    "提交状态待核实，请检查作业状态。": "Submission needs reconciliation. Check job status.",
+    "提交状态待核实，请查看操作日志。": "Submission remains uncertain. See the operation log.",
+    "提交待核实": "Submission uncertain",
+    "在线更新未完成": "Update not completed",
+    "界面刷新失败，请查看操作记录。": "Refresh failed. See the operation history.",
+    "DMD 与场历史内存上限 / MB": "DMD and field history memory limit / MB",
+    "无法解析更新服务器或代理地址，请检查网络和代理设置。": "Cannot resolve the update server or proxy. Check network and proxy settings.",
+    "连接更新服务器超时，请稍后重试。": "The update connection timed out. Try again later.",
+    "更新服务器证书校验失败，请检查系统时间和证书配置。": "Update certificate verification failed. Check the system clock and certificates.",
+    "更新服务器请求过于频繁，请稍后重试。": "The update server rate limit was reached. Try again later.",
+    "更新服务器返回错误，请稍后重试。": "The update server returned an error. Try again later.",
+    "无法连接更新服务器，请检查网络和代理设置。": "Cannot connect to the update server. Check network and proxy settings.",
+    "无法联网时，可使用“导入更新包”。": "Offline? Use Import update package.",
+    "已准备的更新包含非法链接": "The staged update contains an invalid link.",
+    "已准备的更新文件不完整或已变化": "The staged update is incomplete or has changed.",
+    "下载目录空间不足，请释放空间后重试。": "Not enough disk space for the download. Free space and try again.",
+    "下载结果超过批次大小限制。": "The results exceed the batch download limit.",
+    "DMD 时间起点和内存上限必须为有效数值": "DMD start time and memory limit must be valid numbers.",
+    "缺少 H 数据": "H data are missing",
+    "更新服务器拒绝访问，请检查发布源及网络访问权限。": "The update server denied access. Check the release source and network permissions.",
+    "修改后重算": "Edit and retry",
+    "生成重算项目": "Create retry project",
+    "失败算例": "Failed cases",
+    "读取失败算例": "Read failed cases",
+    "载入结果并绘图": "Load results for plotting",
+    "载入计算结果": "Load calculation results",
+    "速度网格": "Velocity grid",
+    "请选择当前项目中的算例。": "Select cases from the current project.",
+    "没有可重算的失败算例，请先检查作业状态。": "No failed cases are available for retry. Check job status first.",
+    "请选择已失败或已取消的算例；运行中和状态待查的算例不能重算。": "Select failed or cancelled cases. Running cases and cases with unknown status cannot be retried.",
+    "附属输入已变化，请检查原项目。": "An auxiliary input has changed. Check the original project.",
+    "尚无可读取的结果": "No readable results yet",
+    "尚无可读取的频率输出": "No readable frequency output yet",
+    "重算项目已生成，请预检后提交。": "Retry project created. Run preflight before submitting.",
+    "重算项目使用逐例输入，请从原项目选择失败算例后编辑。": "Retry projects use individual inputs. Select the failed cases in the original project to edit them.",
+    "所选算例尚无可读取的结果，请检查作业状态。": "No readable results for the selected cases. Check job status.",
+    "载入所选算例；未选择时载入项目中可读取的结果。本机数据直接读取，SSH 数据按所选算例下载。": "Load selected cases, or available project results when nothing is selected. Local data is read directly; SSH downloads only selected cases.",
+    "修改所选失败算例；未选择时使用全部失败项。": "Edit selected failed cases, or all failed cases when nothing is selected.",
+    "H / φ 物种": "H / φ species",
+    "离子": "Ions",
+    "电子": "Electrons",
+    "请选择 H / φ 图的物种": "Select a species for the H / φ plots",
+    "PDF 没有可显示的页面": "This PDF has no pages",
+    "缩小": "Zoom out",
+    "放大": "Zoom in",
+    "适应窗口": "Fit to window",
+    "大图窗口": "Open large view",
+    "Ctrl + 滚轮缩放，拖动图像平移": "Ctrl + wheel to zoom; drag to pan",
+    "此 NPZ 只保存了部分数据。请打开包含 CGYRO 输出文件的计算目录。": "This NPZ contains only part of the output. Open the original CGYRO run directory.",
+    "请打开原计算目录；仅有末帧中平面缓存或 NPZ 切片不能绘制此图。": "Open the original run directory. A cached final midplane slice or NPZ slice is insufficient for this plot.",
+    "请从原计算目录补齐这些文件。": "Copy these files from the original run directory.",
+    "H 结构图物种索引": "Species index for H structure plots",
+    "末帧 / ±π/2 等相位线": "Final frame / ±π/2 phase contours",
+    "服务器默认": "Server default",
+    "手动设置": "Manual",
+    "内存": "Memory"
   },
   "templates": [
     {
@@ -1080,6 +1140,37 @@
       "translate": [
         "label"
       ]
+    },
+    {
+      "source": "{count} 个项目记录无法读取，请查看操作日志。",
+      "target": "Cannot read {count} project records. See the operation log."
+    },
+    {
+      "source": "{label}：速度空间未绘制；{reason}",
+      "target": "{label}: velocity-space plot skipped; {reason}",
+      "translate": [
+        "reason"
+      ]
+    },
+    {
+      "source": "DMD 预计需要 {estimate} MB，超过 {budget} MB 内存上限；请缩短时间范围或提高内存上限。",
+      "target": "DMD requires an estimated {estimate} MB, above the {budget} MB limit. Shorten the time range or raise the memory limit."
+    },
+    {
+      "source": "缺少文件：{files}。",
+      "target": "Missing files: {files}."
+    },
+    {
+      "source": "帧 {index} / ±π/2 等相位线",
+      "target": "Frame {index} / ±π/2 phase contours"
+    },
+    {
+      "source": "1 MPI × {threads} OMP / 服务器默认 / 并发 {parallel}",
+      "target": "1 MPI × {threads} OMP / server default / concurrent {parallel}"
+    },
+    {
+      "source": "分区 {partition} / {threads} OMP / 服务器默认 / {hours} 小时 / 最大并发 {parallel}",
+      "target": "Partition {partition} / {threads} OMP / server default / {hours} h / max concurrent {parallel}"
     }
   ]
 }

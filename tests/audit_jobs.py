@@ -14,6 +14,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='job-ui-') as folder:
         os.environ['CGYRO_WORKBENCH_HOME']=folder
         sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+        from tk_runtime import prepare_tk_runtime
+        prepare_tk_runtime()
         import core,job_ui
         from desktop import Workbench
         from tkinter import ttk

@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import importlib.util
-import io
 import itertools
 import json
 import math
@@ -15,7 +14,9 @@ import subprocess
 import sys
 import time
 import uuid
-import zipfile
+import tempfile
+from models import ResourceConfig, SubmissionReceipt
+from transport import execute as transport_execute
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -115,21 +116,18 @@ def save_connection(values):
 def parser_path():
     return Path(connection()['parser']).expanduser()
 
-def execute_task(config,task,timeout=600):
+def execute_task(config,task,timeout=600,output_path=None):
     if config['mode']=='shenma':
         path=REPO/'analysis/jet96482_fast_fuel_nonlinear_20261119/remote_task.py'
         if not path.exists():raise ValueError('旧 Windows 连接适配器不可用；Linux 桌面请选择本机 Slurm 或 SSH')
-        return module(path,'workbench_remote').execute('shenma',task.encode('utf-8'),timeout=timeout)
-    if config['mode']=='local':
-        cmd=[sys.executable,'-B','-']
-    else:
-        host=config['ssh_host']
-        if not re.fullmatch(r'[A-Za-z0-9_.@-]+',host) or host.startswith('-'):raise ValueError('SSH 主机名无效')
-        cmd=['ssh','-p',str(int(config['ssh_port'])),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
-             '-o','ConnectTimeout=15',host,'python3 -B -']
-    p=subprocess.run(cmd,input=task.encode('utf-8'),capture_output=True,timeout=timeout)
-    if p.returncode:raise RuntimeError(p.stderr.decode(errors='replace')+p.stdout.decode(errors='replace'))
-    return p.stdout
+        legacy=module(path,'workbench_remote')
+        if output_path is not None:
+            # Retain the adapter's additional host fingerprint check before streaming.
+            legacy.execute('shenma',b'print("ready")',timeout=min(timeout,45))
+            return transport_execute(config,task,timeout=timeout,output_path=output_path,
+                                     command_args=list(legacy.SSH_SHENMA)+['python3 -B -'])
+        return legacy.execute('shenma',task.encode('utf-8'),timeout=timeout)
+    return transport_execute(config,task,timeout=timeout,output_path=output_path)
 
 def test_connection():
     cfg=connection()
@@ -140,17 +138,10 @@ def test_connection():
 def resource_defaults():
     partition=os.environ.get('CGYRO_DEFAULT_PARTITION','parallel31')
     return dict(partition=partition,threads=8 if partition=='tyhcnormal' else 16,
-                memory_gb=28 if partition=='tyhcnormal' else 80,hours=24,parallel=8)
+                memory_gb=None,hours=24,parallel=8)
 
 def validate_resources(values):
-    resources=dict(values)
-    if not re.fullmatch(r'[A-Za-z0-9_-]+',str(resources.get('partition',''))):raise ValueError('无效分区名')
-    for key,maximum in [('threads',128),('memory_gb',1024),('hours',168),('parallel',128)]:
-        try:value=float(resources[key])
-        except (KeyError,TypeError,ValueError):raise ValueError('无效资源配置：'+key)
-        if not math.isfinite(value) or not 1<=value<=maximum or int(value)!=value:raise ValueError('无效资源配置：'+key)
-        resources[key]=int(value)
-    return {key:resources[key] for key in resource_defaults()}
+    return ResourceConfig.from_mapping(values).to_dict()
 
 def resource_profile():
     cfg=connection()
@@ -161,8 +152,8 @@ def load_resource_preferences():
     path=DATA/'resource_preferences.json'
     if path.exists():
         try:
-            saved=read(path).get(key)
-            if saved:return validate_resources(saved)
+            record=read(path);saved=record.get(key)
+            if saved:return validate_resources(saved if record.get('_schema')==2 else dict(saved,memory_gb=None))
         except (ValueError,TypeError,AttributeError):pass
     # Migrate an existing installation once, preferring the last submitted configuration.
     candidates=[]
@@ -174,7 +165,7 @@ def load_resource_preferences():
             first=path.parent/m['cases'][0]['id']/'input.cgyro'
             candidates.append((m['status']=='submitted',first.stat().st_mtime,m['resources']))
         except (OSError,ValueError,KeyError,IndexError):continue
-    return validate_resources(max(candidates,key=lambda x:x[:2])[2]) if candidates else resource_defaults()
+    return validate_resources(dict(max(candidates,key=lambda x:x[:2])[2],memory_gb=None)) if candidates else resource_defaults()
 
 def save_resource_preferences(values):
     values=validate_resources(values);path=DATA/'resource_preferences.json'
@@ -182,7 +173,9 @@ def save_resource_preferences(values):
     except (ValueError,TypeError):saved={}
     if not isinstance(saved,dict):saved={}
     key=hashlib.sha256(json.dumps(resource_profile(),sort_keys=True).encode()).hexdigest()
-    saved[key]=values;dump(path,saved)
+    if saved.get('_schema')!=2:
+        saved={k:dict(v,memory_gb=None) for k,v in saved.items() if isinstance(v,dict)}
+    saved['_schema']=2;saved[key]=values;dump(path,saved)
     return values
 
 def delete_projects(ids,restore=False):
@@ -200,6 +193,8 @@ def delete_projects(ids,restore=False):
 
 def project_configuration(pid):
     folder=project(pid);m=read(folder/'manifest.json');source=folder/'source.cgyro'
+    if m.get('parent_project'):
+        raise ValueError('重算项目使用逐例输入，请从原项目选择失败算例后编辑。')
     text=(source if source.exists() else folder/m['cases'][0]['id']/'input.cgyro').read_text(encoding='utf-8')
     definition=json.loads(json.dumps(m.get('scan_definition',{})))
     if not definition:
@@ -297,6 +292,7 @@ def plan(spec):
 
 def sbatch(m):
     r=m['resources']
+    memory='' if r.get('memory_gb') is None else f"#SBATCH --mem={r['memory_gb']}G\n"
     return f'''#!/usr/bin/env bash
 #SBATCH --job-name=CGYRO-{m['id']}
 #SBATCH --partition={r['partition']}
@@ -304,8 +300,7 @@ def sbatch(m):
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task={r['threads']}
-#SBATCH --mem={r['memory_gb']}G
-#SBATCH --time={r['hours']}:00:00
+{memory}#SBATCH --time={r['hours']}:00:00
 #SBATCH --output=%A_%a.out
 #SBATCH --error=%A_%a.err
 set -eo pipefail
@@ -332,9 +327,16 @@ def project(pid):
     if not re.fullmatch(r'[a-f0-9]{12}',pid): raise ValueError('无效项目 ID')
     return DATA/'projects'/pid
 
-def remote(pid, action, diagnostics=False):
+def remote(pid, action, diagnostics=False, case_ids=None):
     folder=project(pid); m=read(folder/'manifest.json')
+    if action=='submit' and m['status']!='validated':
+        raise ValueError('请先检查作业状态，确认提交结果。')
+    if action=='preflight' and m['status'] not in ('prepared','validated'):
+        raise ValueError('项目已提交或提交状态待核实，不能重新预检。')
     payload=dict(root=m['remote_root'],action=action,manifest=m,diagnostics=diagnostics)
+    if case_ids is not None:
+        from project_actions import selected_cases
+        payload['case_ids']=[case['id'] for case in selected_cases(m,case_ids)]
     if action=='preflight':
         if m['status'] in ('prepared','validated'):
             script=folder/'submit.sbatch';updated=sbatch(m).encode('utf-8')
@@ -348,27 +350,49 @@ def remote(pid, action, diagnostics=False):
             files[name]=base64.b64encode((folder/name).read_bytes()).decode()
         payload['files']=files
     task='PAYLOAD='+repr(payload)+'\n'+(HERE/'remote_agent.py').read_text(encoding='utf-8')
+    if action=='submit':
+        # Persist uncertainty before handing control to the scheduler.
+        m['status']='submission_unknown'
+        dump(folder/'manifest.json',m)
     try:
+        if action=='download':
+            from result_transfer import extract_results,require_space,MAX_EXPANDED
+            downloads=folder/'downloads';downloads.mkdir(exist_ok=True)
+            require_space(downloads,MAX_EXPANDED+64*1024**2)
+            with tempfile.TemporaryDirectory(prefix='transfer-',dir=downloads) as temporary:
+                archive=Path(temporary)/'results.zip'
+                execute_task(m.get('connection',connection()),task,timeout=600,output_path=archive)
+                dest=extract_results(archive,downloads)
+            result=import_results(str(dest))
+            result['project_id']=pid;result['job_id']=m.get('job_id')
+            for row in result['rows']:
+                row['case_id']=Path(row['source']).relative_to(dest).parts[0]
+            dump(folder/'download.json',result)
+            if (dest/'download_audit.json').exists():result['download_audit']=read(dest/'download_audit.json')
+            (folder/'download_error.json').unlink(missing_ok=True)
+            return result
         data=execute_task(m.get('connection',connection()),task,timeout=600)
+        result=json.loads(data)
+        if action=='submit':
+            receipt=SubmissionReceipt.for_project(result,m)
+            m.update(status='submitted',job_id=receipt.job_id)
+        elif action=='status':
+            if result.get('receipt',{}).get('job_id'):
+                receipt=SubmissionReceipt.for_project(result['receipt'],m)
+                m.update(status='submitted',job_id=receipt.job_id)
+            elif result.get('unknown_submission'):
+                m['status']='submission_unknown'
+            elif m['status']=='submission_unknown':
+                # Absence from the queue/receipt is not proof that submission failed.
+                result['unknown_submission']=True
+        elif action=='preflight':
+            m['status']='validated'
+        dump(folder/(action+'.json'),result)
+        dump(folder/'manifest.json',m)
     except Exception as error:
         dump(folder/(action+'_error.json'),dict(error=str(error)))
         raise
     (folder/(action+'_error.json')).unlink(missing_ok=True)
-    if action=='download':
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            dest=folder/'downloads'/uuid.uuid4().hex[:12]; dest.mkdir(parents=True)
-            for name in z.namelist():
-                p=(dest/name).resolve()
-                if not p.is_relative_to(dest.resolve()): raise ValueError('下载压缩包含非法路径')
-                p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(z.read(name))
-        result=import_results(str(dest))
-        if (dest/'download_audit.json').exists():result['download_audit']=read(dest/'download_audit.json')
-        return result
-    result=json.loads(data)
-    dump(folder/(action+'.json'),result)
-    if action=='preflight': m['status']='validated'
-    if action=='submit': m['status']='submitted'; m['job_id']=result['job_id']
-    dump(folder/'manifest.json',m)
     return result
 
 def inventory():

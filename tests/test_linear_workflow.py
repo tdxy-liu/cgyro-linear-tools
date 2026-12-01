@@ -23,6 +23,58 @@ class LinearWorkflowTests(unittest.TestCase):
 
     def tearDown(self):self.temp.cleanup()
 
+    def test_both_species_generate_separate_pages_and_preserve_values(self):
+        with np.load(self.file) as z:
+            values={k:z[k].copy() for k in z.files}
+        electron=values['response'][0]
+        values['response']=np.array([electron*2,electron])
+        values['metadata']=json.dumps(dict(theta=.1,t_end=5,xi_tp=.5,species_indices=[0,1]))
+        np.savez_compressed(self.file,**values)
+        with patch.object(flow,'DATA',self.root/'work'):
+            result=flow.generate([self.file],['h_amplitude'],dict(h_species_groups=['ion','electron'],pixels=64))
+        with fitz.open(result['path']) as doc:
+            self.assertEqual(len(doc),1)
+            self.assertIn('离子',doc.get_toc()[0][1]);self.assertIn('电子',doc.get_toc()[0][1])
+        for index,path in enumerate(result['data_files']):
+            with np.load(path) as exported:
+                np.testing.assert_array_equal(exported['response'][0],values['response'][index])
+                self.assertEqual(json.loads(exported['metadata'].item())['species_indices'],[index])
+
+    def test_species_selection_uses_charge_and_available_npz_species(self):
+        info=flow.inspect_source(self.file)
+        self.assertEqual(flow.h_species_for(info,{'h_species_groups':['ion']}),[])
+        self.assertEqual(flow.h_species_for(info,{'h_species_groups':['electron']}),[1])
+        info['cfg'].update(Z_1=-1,Z_2=1,Z_3=6);info['species']=[0,1,2]
+        self.assertEqual(flow.h_species_for(info,{'h_species_groups':['ion']}),[1,2])
+        self.assertEqual(flow.h_species_for(info,{'h_species_groups':['electron']}),[0])
+        with self.assertRaises(ValueError):flow.h_species_for(info,{'h_species_groups':[]})
+
+    def test_multiple_cases_share_pages_without_single_orphan(self):
+        import hview
+        with patch.object(flow,'DATA',self.root/'work'),patch.object(hview,'comparison_figure',wraps=hview.comparison_figure) as draw:
+            result=flow.generate([self.file]*7,['h_amplitude'],dict(species=1,pixels=64))
+        self.assertEqual(result['pages'],2)
+        self.assertEqual(sorted(len(call.args[0]) for call in draw.call_args_list),[3,4])
+        self.assertEqual(len(result['data_files']),7)
+
+    def test_page_boundaries_keep_ion_and_electron_together(self):
+        for count in range(1,20):
+            records=[(case,{},species,'amplitude') for case in range(count) for species in (0,1)]
+            pages=flow.h_panel_batches(records)
+            self.assertEqual([r for page in pages for r in page],records)
+            self.assertTrue(all(2<=len(page)<=6 and len(page)%2==0 for page in pages))
+            self.assertEqual(len(pages),(len(records)+5)//6)
+
+    def test_missing_h_structure_outputs_are_named(self):
+        case=self.root/'case';case.mkdir()
+        (case/'input.cgyro').write_text('\n'.join(f'{k}={v}' for k,v in self.cfg.items()))
+        (case/'out.cgyro.time').touch()
+        _,caps=flow.availability([case]);reason=caps['hbcut']['reason']
+        self.assertIn('bin.cgyro.hb',reason);self.assertIn('out.cgyro.grids',reason)
+        self.assertIn('out.cgyro.equilibrium',reason);self.assertIn('原计算目录',reason)
+        self.assertNotIn('out.cgyro.time',reason);self.assertNotIn('元数据',reason)
+        self.assertNotIn('完整 H 历史',reason)
+
     def test_slice_capabilities_and_nonlinear_rejection(self):
         info,caps=flow.availability([self.file])
         self.assertTrue(caps['h_real']['enabled']);self.assertFalse(caps['frequency']['enabled'])

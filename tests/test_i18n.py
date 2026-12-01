@@ -46,7 +46,7 @@ class CatalogTests(unittest.TestCase):
                 self.assertFalse(re.search('[\u4e00-\u9fff]', i18n.translate(line)), line)
 
     def test_literal_ui_labels_and_errors_are_covered(self):
-        for name in ('desktop.py', 'job_ui.py', 'workflow_ui.py', 'scan_ui.py', 'scan_parameters.py', 'updates.py', 'core.py', 'linear_workflow.py'):
+        for name in ('resource_ui.py', 'pdf_preview.py', 'retry_ui.py', 'project_actions.py', 'desktop.py', 'job_ui.py', 'workflow_ui.py', 'scan_ui.py', 'scan_parameters.py', 'updates.py', 'core.py', 'linear_workflow.py'):
             tree = ast.parse((APP / name).read_text(encoding='utf-8-sig'))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call): continue

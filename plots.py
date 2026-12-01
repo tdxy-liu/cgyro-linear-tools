@@ -115,7 +115,7 @@ def time_pages(data,reference,start):
         fig.text(.10,.035,'谷底检测：显著性 ≥ 当前展示区间增长率极差的 5%；仅标记，不平滑原始数据。',fontsize=9)
         yield '时间演化 / '+str(c['N_ENERGY'])+'×'+str(c['N_XI'])+' / '+settings(c),finish(fig)
 
-def velocity_pages(data,pixels=512,ion_species=0):
+def velocity_pages(data,pixels=512,ion_species=0,phase_lines=True):
     path=HERE/'numerics'
     if str(path) not in sys.path: sys.path.insert(0,str(path))
     from velocity import Snapshot,draw_panel,log10_amplitude,snapshot_panel,add_phase_lines,PHASE_CMAP,PHASE_NORM,reconstruct_group
@@ -155,7 +155,7 @@ def velocity_pages(data,pixels=512,ion_species=0):
                     ax=fig.add_subplot(gs[row,col]);s=0 if row==0 else 1
                     values=panel.phase if row==1 else log10_amplitude(panel.case.image[s])
                     im=draw_panel(ax,panel.case,s,d['cfg']['E_MAX'],panel.coordinates,norms[row],values=values,cmap=cmaps[row],node_alpha=.15,hatch_color='#304959')
-                    if row>0: add_phase_lines(ax,im,panel)
+                    if row>0 and phase_lines: add_phase_lines(ax,im,panel)
                     if row==0: ax.set_title(f"{int(d['cfg']['N_ENERGY'])} × {int(d['cfg']['N_XI'])}\nt={d['t'][-1]:g}   γ={d['freq'][-1,1]:.5f}",fontsize=11,pad=12)
                     if col==0: ax.set_ylabel(['离子对数幅值','电子幅角','电子对数幅值'][row]+'\n'+r'$v_\perp/v_{th,s}$',fontsize=10)
                     else: ax.tick_params(labelleft=False)
@@ -166,13 +166,14 @@ def velocity_pages(data,pixels=512,ion_species=0):
                 bar=fig.colorbar(plt.cm.ScalarMappable(norm=norms[row],cmap=cmaps[row]),cax=fig.add_subplot(gs[row,-1]))
                 if row==1: bar.set_ticks(np.linspace(-np.pi,np.pi,5),labels=[r'$-\pi$',r'$-\pi/2$','0',r'$+\pi/2$',r'$+\pi$'])
                 bar.ax.set_title('rad' if row==1 else r'$\log_{10}|R_s|$',fontsize=9)
-            handles=([Line2D([],[],c='#e5ac40',label=r'$+\pi/2$'),Line2D([],[],c='#54b7d2',ls='-.',label=r'$-\pi/2$')] if electrons else [])+[Line2D([],[],c='#ce2684',ls='--',label='原几何俘获–通行参考线')]
+            handles=([Line2D([],[],c='#e5ac40',label=r'$+\pi/2$'),Line2D([],[],c='#54b7d2',ls='-.',label=r'$-\pi/2$')] if electrons and phase_lines else [])+[Line2D([],[],c='#ce2684',ls='--',label='原几何俘获–通行参考线')]
             fig.legend(handles=handles,loc='lower left',bbox_to_anchor=(.08,.047),ncol=3,frameon=False)
             fig.text(.09,.028,'末帧瞬时响应；先重建复响应，再取幅角/幅值。白点为原生节点；斜线为超色标。SCALE_TRAP 改变时品红线仅作原几何参考。',fontsize=9)
             yield '速度空间 / '+settings(chunk[0]['cfg'])+f' / {offset//5+1}',finish(fig,preserve_lines=True)
 
 def dmd_page(row,options,out):
-    record,extra=dmd(row['source'],int(options.get('rank',2)),float(options.get('start',20)),float(options.get('train_fraction',.75)))
+    record,extra=dmd(row['source'],int(options.get('rank',2)),float(options.get('start',20)),
+                     float(options.get('train_fraction',.75)),memory_limit_mb=options.get('native',{}).get('memory_limit_mb',1024))
     dump(out/(row['id']+'_dmd.json'),record)
     np.savez_compressed(out/(row['id']+'_dmd.npz'),**extra)
     fig,axes=plt.subplots(1,3,figsize=panel_size(1,3,report=True));fig.subplots_adjust(top=.75,bottom=.27,wspace=.45)
@@ -210,14 +211,21 @@ def report(rows,options):
     if 'grid_error' in kinds:pages.extend(heatmaps(data,reference))
     if 'time' in kinds: pages.extend(time_pages(data,reference,float(options.get('start',20))))
     if 'velocity' in kinds:
-        pages.extend(velocity_pages(data,ion_species=int(options.get('ion_species',0))))
-        warnings += [r['label']+'：没有可重建的 H 数据'+('；'+r['velocity_error'] if r['velocity_error'] else '') for r in rows if not r['velocity']]
+        pixels=int(options.get('pixels',512))
+        if not 64<=pixels<=2048:raise ValueError('重建采样数应在 64–2048 之间')
+        pages.extend(velocity_pages(data,pixels=pixels,ion_species=int(options.get('ion_species',0)),
+                                    phase_lines=options.get('phase_lines',True)))
+        for row,result in zip(rows,data):
+            if result['response'] is None:
+                error=result['meta'].get('velocity_error','缺少 H 数据')
+                warnings.append(row['label']+'：速度空间未绘制；'+error)
     if 'dmd' in kinds:
         for r in rows:
             if r['status']=='freq_stop': continue
             if not r['fields']: warnings.append(r['label']+'：没有完整复电势历史，未做 DMD');continue
             pages.append(dmd_page(r,options,out))
-    if not pages: raise ValueError('所选算例不具备这些诊断的数据。检查 H / 场输出开关和下载选项。')
+    if not pages:
+        raise ValueError('\n'.join(warnings) or '所选算例不具备这些诊断的数据。检查 H / 场输出开关和下载选项。')
     # A visible directory and PDF bookmarks, page numbers and source-data tables.
     ncontents=math.ceil(len(pages)/18);front=[]
     for part in range(ncontents):

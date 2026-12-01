@@ -6,6 +6,7 @@ from pathlib import Path
 import queue
 import subprocess
 import sys
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from tk_runtime import prepare_tk_runtime
 prepare_tk_runtime()
@@ -123,7 +124,12 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
             self.update_message.set(f"当前 {VERSION}；发布 {m['version']}。"+('有新版本，可下载校验。' if m['available'] else '没有更高版本。'))
             self.release_notes.configure(state='normal');self.release_notes.delete('1.0','end')
             self.release_notes.insert('1.0',m.get('notes','无发布说明')+'\n\n'+m['url']+'\nSHA256: '+m['sha256']);self.release_notes.configure(state='disabled')
-        self.run('检查在线更新',updates.check,done)
+        self.run('检查在线更新',updates.check,done,on_error=self.update_failed)
+
+    def update_failed(self,message):
+        self.release_candidate=None
+        self.update_message.set(str(message))
+        self.status.set('在线更新未完成')
 
     def update_progress(self,text):self.events.put((None,'update',text,None))
 
@@ -131,7 +137,7 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
         import updates
         m=self.release_candidate
         if not m or not m['available']:raise ValueError('先检查发布源，确认有更高版本')
-        self.run('下载并校验更新',lambda:updates.install(m,self.update_progress),self.staged_update)
+        self.run('下载并校验更新',lambda:updates.install(m,self.update_progress),self.staged_update,on_error=self.update_failed)
 
     def staged_update(self,r):self.update_message.set(f"{r['version']} 已校验，点击「启用更新」后下次启动生效。\n{r['path']}")
 
@@ -150,7 +156,7 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
         archive=filedialog.askopenfilename(parent=self,title='选择本工具发布 ZIP',filetypes=[('ZIP','*.zip')])
         if not archive:return
         manifest=filedialog.askopenfilename(parent=self,title='选择对应 linear-update.json',filetypes=[('发布清单','*.json')])
-        if manifest:self.run('校验离线更新包',lambda:updates.stage(archive,read(manifest),self.update_progress),self.staged_update)
+        if manifest:self.run('校验离线更新包',lambda:updates.stage(archive,read(manifest),self.update_progress),self.staged_update,on_error=self.update_failed)
 
     def button(self, parent, text, command, accent=False):
         b = ttk.Button(parent, text=text, width=0, command=lambda: self.guard(command), style='Accent.TButton' if accent else 'TButton')
@@ -174,16 +180,26 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
         try:
             ok, title, value, done = self.events.get_nowait()
             if ok is None:
-                self.status.set(str(value));self._poll_after=self.after(100,self.poll);return
+                self.status.set(str(value));return
             self.busy = False; self.progress.stop(); self.progress.pack_forget(); self.status.set(title + (' / 完成' if ok else ' / 失败'))
             self.history.append(title+(' / 完成' if ok else ' / 失败:'+str(value)))
             if ok:
-                self.refresh_projects(); self.refresh_reports()
+                for refresh in (self.refresh_projects,self.refresh_reports):
+                    try:refresh()
+                    except Exception as error:
+                        logging.exception('Refreshing desktop results failed')
+                        self.history.append('刷新失败：'+str(error))
                 if done: self.guard(lambda: done(value))
             elif done: self.guard(lambda: done(value))
             else: messagebox.showerror(title, value, parent=self)
         except queue.Empty: pass
-        self._poll_after=self.after(100, self.poll)
+        except Exception as error:
+            logging.exception('Processing task completion failed')
+            self.busy=False
+            self.history.append('处理任务结果失败：'+str(error))
+            self.status.set('界面刷新失败，请查看操作记录。')
+        finally:
+            self._poll_after=self.after(100, self.poll)
 
     def text_dialog(self, title, value):
         p = self._cgyro_theme['palette']

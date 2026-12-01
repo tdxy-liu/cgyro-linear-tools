@@ -107,7 +107,8 @@ def reconstruct_group(group, cutoff, nx, cap, *, extent=None, complex_species=No
             complex_images[:, ids] = z[complex_species::ns]
         loc = (check_ids >= ids[0]) & (check_ids <= ids[-1])
         checks[:, loc] = z[:, np.searchsorted(ids, check_ids[loc])]
-    assert np.isfinite(images[:, inside]).all() and np.isnan(images[:, ~support.ravel()]).all()
+    if not (np.isfinite(images[:, inside]).all() and np.isnan(images[:, ~support.ravel()]).all()):
+        raise ValueError('Velocity interpolation produced invalid values')
     normalized = lambda a: 2*(a-speed[0])/(speed[-1]-speed[0])-1
     vu, vx = legvander(normalized(speed), len(speed)-1), legvander(pitch, len(pitch)-1)
     bu = legvander(normalized(u.flat[check_ids]), len(speed)-1)
