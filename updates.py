@@ -6,6 +6,7 @@ the publisher comes from the explicitly configured HTTPS feed, not the hash.
 """
 from __future__ import annotations
 import hashlib
+import importlib.metadata
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -226,16 +227,75 @@ def verify_existing(target,bundle,infos):
                 if not block:break
 
 
+def _parse_numeric_version(raw: str) -> tuple[int, ...]:
+    match = re.match(r'^\s*(\d+(?:\.\d+)*)', str(raw))
+    if not match:
+        return (0,)
+    parts = [int(p) for p in match.group(1).split('.')]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def _check_declarative_requirements(app: Path):
+    req_file = app / 'requirements.txt'
+    if not req_file.is_file():
+        return
+    missing = []
+    for raw_line in req_file.read_text(encoding='utf-8').splitlines():
+        line = raw_line.split('#', 1)[0].strip()
+        if not line or line.startswith('-'):
+            continue
+        line = line.split(';', 1)[0].strip()
+        if not line:
+            continue
+        m = re.match(r'^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?(.*)$', line)
+        if not m:
+            continue
+        pkg, specs_raw = m.group(1), m.group(2).strip()
+        try:
+            installed_raw = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            missing.append(f'{line} (未安装)')
+            continue
+        if not specs_raw:
+            continue
+        installed = _parse_numeric_version(installed_raw)
+        for spec in specs_raw.split(','):
+            spec = spec.strip()
+            if not spec:
+                continue
+            sm = re.match(r'^(>=|<=|==|<|>)\s*(.+)$', spec)
+            if not sm:
+                continue
+            op, ver_raw = sm.group(1), sm.group(2)
+            target = _parse_numeric_version(ver_raw)
+            ok = (
+                installed >= target if op == '>=' else
+                installed <= target if op == '<=' else
+                installed == target if op == '==' else
+                installed < target if op == '<' else
+                installed > target
+            )
+            if not ok:
+                missing.append(f'{line} (当前: {installed_raw})')
+                break
+    if missing:
+        raise ValueError('新版本依赖检查失败；原版本保持不变\n' + '\n'.join(missing))
+
+
 def validate_app(app,manifest):
     identity=read(app/'release.json')
     if identity.get('app_id')!=APP_ID or identity.get('version')!=manifest['version']:
         raise ValueError('包内身份/版本与发布清单不一致')
     if not (app/'app.py').is_file() or not (app/'desktop.py').is_file():
         raise ValueError('发布包不完整')
-    result=subprocess.run([sys.executable,str(app/'check_environment.py')],capture_output=True,text=True,timeout=60)
-    if result.returncode:
-        raise ValueError('新版本依赖检查失败；原版本保持不变\n'+result.stdout+result.stderr)
-    for file in app.glob('*.py'):compile(file.read_bytes(),str(file),'exec')
+    min_python = manifest.get('min_python') or identity.get('min_python')
+    if min_python and sys.version_info[:3] < _parse_numeric_version(str(min_python)):
+        raise ValueError(f'需要 Python {min_python} 或更高版本')
+    _check_declarative_requirements(app)
+    for file in app.rglob('*.py'):
+        compile(file.read_bytes(), str(file), 'exec')
 
 def install(m,progress=lambda s:None):
     p=download(m,progress)
