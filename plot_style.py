@@ -1,7 +1,7 @@
 """Appearance and publication-grade layout helpers shared across all plots.
 
-Refactored from cgyro-linear-tools v0.5.5 to preserve typographic hierarchy,
-tighten multi-panel spacing, and standardize headers, row/column super-labels,
+Refactored to preserve typographic hierarchy, tighten multi-panel spacing,
+ensure idempotent finalization, and standardize headers, row/column super-labels,
 and shared bottom legends across hview.py, plots.py, and native-plot wrappers.
 No normalization, sampling, interpolation or diagnostic settings belong here.
 """
@@ -23,7 +23,7 @@ DEFAULTS = {
     'font_size': 10.5,
     'title_size': 13.5,
     'subtitle_size': 9.5,
-    'panel_title_size': 10.5,
+    'panel_title_size': 10.0,
     'label_size': 10.0,
     'tick_size': 9.0,
     'legend_size': 9.0,
@@ -35,10 +35,10 @@ DEFAULTS = {
     'grid_width': 0.55,
     'grid_alpha': 0.65,
     'panel_size': (4.6, 3.5),
-    'velocity_panel_size': (3.9, 2.02),
+    'velocity_panel_size': (3.75, 2.02),
     'figure_dpi': 110,
     'export_dpi': 300,
-    'report_padding': 1.35,
+    'report_padding': 1.45,
     'text_color': '#111827',
     'muted_color': '#4b5563',
     'axis_color': '#1f2937',
@@ -56,7 +56,8 @@ DEFAULTS = {
 }
 COLORS = DEFAULTS['line_colors']
 CMAP = LinearSegmentedColormap.from_list(
-    DEFAULTS['cmap_name'], DEFAULTS['cmap_stops'], N=DEFAULTS['cmap_levels'])
+    DEFAULTS['cmap_name'], DEFAULTS['cmap_stops'], N=DEFAULTS['cmap_levels']
+)
 if CMAP.name not in mpl.colormaps:
     mpl.colormaps.register(CMAP)
 
@@ -70,14 +71,13 @@ def font_style():
         families.append('SimSun')
         pdf_type = 42
     else:
-        # Register bundled fonts offline when available, independently of Tk.
         folder = Path(__file__).resolve().parent / 'third_party/fonts/noto-sans-cjk-sc'
         cjk_candidates = ('Noto Sans CJK SC', 'Noto Sans CJK JP', 'Source Han Sans SC', 'WenQuanYi Micro Hei')
         found_cjk = next((name for name in cjk_candidates if name in installed), None)
         if found_cjk is None and folder.exists():
             for path in sorted(folder.glob('*.otf')):
                 font_manager.fontManager.addfont(str(path))
-            found_cjk = 'Noto Sans CJK SC'
+                found_cjk = 'Noto Sans CJK SC'
         if found_cjk:
             families.append(found_cjk)
         pdf_type = 3 if found_cjk == 'Noto Sans CJK SC' else 42
@@ -135,7 +135,7 @@ def configure():
 def panel_size(nrows=1, ncols=1, *, report=False, velocity=False, extra_width=0.0, extra_height=0.0):
     """Compute figure dimensions (inches) with balanced publication aspect ratios."""
     width, height = DEFAULTS['velocity_panel_size'] if velocity else DEFAULTS['panel_size']
-    total_w = width * max(1, ncols) + (0.95 if velocity else 0.35) + extra_width
+    total_w = width * max(1, ncols) + (1.35 if velocity else 0.35) + extra_width
     total_h = height * max(1, nrows) + (DEFAULTS['report_padding'] if report else 0.75) + extra_height
     return (round(total_w, 2), round(total_h, 2))
 
@@ -211,10 +211,12 @@ def _wrap_caption(text, width, renderer):
     lines = []
     for paragraph in text.get_text().split('\n'):
         line = ''
-        for token in re.findall(r'\$[^$]*\$|[\u3400-\u9fff]|[^\s\u3400-\u9fff$]+|\s+', paragraph):
+        for token in re.findall(r'\$[^$]+\$|[\u3400-\u9fff]|[^\s$\u3400-\u9fff]+|\s+', paragraph):
             candidate = line + token
+            has_math = candidate.count('$') >= 2 and candidate.count('$') % 2 == 0
             pixels = renderer.get_text_width_height_descent(
-                candidate, text.get_fontproperties(), ismath='$' in candidate)[0]
+                candidate, text.get_fontproperties(), ismath=has_math
+            )[0]
             if pixels > width and line.strip():
                 lines.append(line.rstrip())
                 line = token.lstrip()
@@ -226,21 +228,16 @@ def _wrap_caption(text, width, renderer):
 
 
 def finish(fig, *, native=False, preserve_lines=False, overrides=None):
-    """Enforce publication appearance while preserving explicit typographic hierarchy.
-
-    Unlike v0.5.5 which flattened all text sizes to a single 14pt value, this
-    implementation preserves role-specific font sizes (suptitles, column/row
-    headers, tick labels, legends, and footnotes) and scales proportionally
-    only when an explicit `overrides['fs']` is supplied.
-    """
+    """Enforce publication appearance idempotently while preserving typographic hierarchy."""
     configure()
     overrides = overrides or {}
+    already_finished = bool(getattr(fig, '_cgyro_finished', False))
     base_fs = DEFAULTS['font_size']
     override_fs = overrides.get('fs')
     scale = (override_fs / base_fs) if override_fs else 1.0
 
     fig.set_dpi(DEFAULTS['figure_dpi'])
-    if native:
+    if native and not already_finished:
         width, height = panel_size(*_native_panel_shape(fig))
         fig.set_size_inches(overrides.get('lx', width), overrides.get('ly', height), forward=True)
 
@@ -251,20 +248,21 @@ def finish(fig, *, native=False, preserve_lines=False, overrides=None):
         if '$' in value and any('\u3400' <= char <= '\u9fff' for char in value):
             families = families[1:] if len(families) > 1 else families
         text.set_fontfamily(families)
-        if native and not getattr(text, '_cgyro_keep_size', False):
-            text.set_fontsize(override_fs or base_fs)
-        elif override_fs is not None:
-            text.set_fontsize(max(6.5, text.get_fontsize() * scale))
+        if not already_finished:
+            if native and not getattr(text, '_cgyro_keep_size', False):
+                text.set_fontsize(override_fs or base_fs)
+            elif override_fs is not None:
+                text.set_fontsize(max(6.5, text.get_fontsize() * scale))
         text.set_math_fontfamily('custom')
         text.set_usetex(False)
 
-    # Word/CJK-aware wrapping for left-aligned figure captions (skip explicit single-line headers)
-    from matplotlib.backends.backend_agg import RendererAgg
-    renderer = RendererAgg(int(fig.bbox.width), int(fig.bbox.height), fig.dpi)
-    for text in fig.texts:
-        if text.get_ha() == 'left' and not getattr(text, '_cgyro_no_wrap', False):
-            avail_width = fig.bbox.width * max(0.2, 1.0 - text.get_position()[0] - 0.04)
-            _wrap_caption(text, avail_width, renderer)
+    if not already_finished:
+        from matplotlib.backends.backend_agg import RendererAgg
+        renderer = RendererAgg(int(fig.bbox.width), int(fig.bbox.height), fig.dpi)
+        for text in fig.texts:
+            if text.get_ha() == 'left' and not getattr(text, '_cgyro_no_wrap', False):
+                avail_width = fig.bbox.width * max(0.2, 1.0 - text.get_position()[0] - 0.04)
+                _wrap_caption(text, avail_width, renderer)
 
     color_map = {}
     tick_fs = (DEFAULTS['tick_size'] * scale) if override_fs else DEFAULTS['tick_size']
@@ -299,8 +297,10 @@ def finish(fig, *, native=False, preserve_lines=False, overrides=None):
                 if native and 'color' not in overrides:
                     old = to_hex(line.get_color())
                     new = color_map.setdefault(old, COLORS[len(color_map) % len(COLORS)])
-                    for getter, setter in ((line.get_markerfacecolor, line.set_markerfacecolor),
-                                           (line.get_markeredgecolor, line.set_markeredgecolor)):
+                    for getter, setter in (
+                        (line.get_markerfacecolor, line.set_markerfacecolor),
+                        (line.get_markeredgecolor, line.set_markeredgecolor),
+                    ):
                         if to_rgba(getter()) == to_rgba(old):
                             setter(new)
                     line.set_color(new)
@@ -326,11 +326,14 @@ def finish(fig, *, native=False, preserve_lines=False, overrides=None):
                     if native and to_hex(line.get_color()) in color_map:
                         old = to_hex(line.get_color())
                         new = color_map[old]
-                        for getter, setter in ((line.get_markerfacecolor, line.set_markerfacecolor),
-                                               (line.get_markeredgecolor, line.set_markeredgecolor)):
+                        for getter, setter in (
+                            (line.get_markerfacecolor, line.set_markerfacecolor),
+                            (line.get_markeredgecolor, line.set_markeredgecolor),
+                        ):
                             if to_rgba(getter()) == to_rgba(old):
                                 setter(new)
                         line.set_color(new)
-    if native:
+    if native and not already_finished:
         fig.tight_layout()
+    fig._cgyro_finished = True
     return fig
