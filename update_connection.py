@@ -6,11 +6,13 @@ and never changes global network or Git settings.
 """
 import http.client
 import json
+import logging
 import os
 import re
 import socket
 import ssl
 import subprocess
+import tempfile
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -20,6 +22,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, ProxyHandler, build_opener
 from core import DATA, dump
 
+LOGGER = logging.getLogger(__name__)
 DEFAULT_TIMEOUT = 20.0
 DEFAULT_SSH_PORT = 22
 DEFAULT_LOCAL_SOCKS_PORT = 0
@@ -113,9 +116,10 @@ def load_update_proxy_config():
         path = Path.home() / ".cgyro_comparison_tool" / UPDATE_CONFIG_NAME
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, TypeError, ValueError, UnicodeError):
+        return normalize_update_proxy_config(payload)
+    except (OSError, TypeError, ValueError, UnicodeError, UpdateConnectionError) as exc:
+        LOGGER.warning("Failed to load update proxy config %s (%s); falling back to default HTTP proxy.", path, exc)
         return UpdateProxyConfig()
-    return normalize_update_proxy_config(payload)
 
 
 def save_update_proxy_config(config):
@@ -226,6 +230,7 @@ class SshSocksTunnel:
         self.config = _validate_update_proxy_config(config)
         self.timeout = max(1.0, float(timeout))
         self.process = None
+        self._stderr_file = None
         self.local_port = None
 
     @property
@@ -272,16 +277,19 @@ class SshSocksTunnel:
         command.append(target)
 
         try:
-            self.process = subprocess.Popen(
+            self._stderr_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
+                self.process = subprocess.Popen(
                 command,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
+                stderr=self._stderr_file,
                 text=True,
             )
         except FileNotFoundError as exc:
+            self.close()
             raise UpdateConnectionError("ssh was not found on PATH.") from exc
         except OSError as exc:
+            self.close()
             raise UpdateConnectionError("Could not start ssh: {}".format(exc)) from exc
 
         deadline = time.monotonic() + self.timeout
@@ -306,19 +314,28 @@ class SshSocksTunnel:
         )
 
     def _stderr_text(self):
-        if self.process is None or self.process.stderr is None:
+        if self._stderr_file is None:
             return ""
         try:
-            return str(self.process.stderr.read() or "").strip()
+            self._stderr_file.flush()
+            self._stderr_file.seek(0)
+            return str(self._stderr_file.read(4096) or "").strip()
         except (OSError, ValueError):
             return ""
 
     def close(self):
         process = self.process
         self.process = None
+        stderr_file = self._stderr_file
+        self._stderr_file = None
         if process is None:
+            if stderr_file is not None:
+                try:
+                    stderr_file.close()
+                except OSError:
+                    pass
             return
-        try:
+                try:
             if process.poll() is None:
                 process.terminate()
                 try:
@@ -329,9 +346,9 @@ class SshSocksTunnel:
         except (OSError, subprocess.SubprocessError):
             pass
         finally:
-            if process.stderr is not None:
+            if stderr_file is not None:
                 try:
-                    process.stderr.close()
+                    stderr_file.close()
                 except OSError:
                     pass
 
