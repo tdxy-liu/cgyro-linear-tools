@@ -278,7 +278,7 @@ class SshSocksTunnel:
 
         try:
             self._stderr_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
-                self.process = subprocess.Popen(
+            self.process = subprocess.Popen(
                 command,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -335,7 +335,7 @@ class SshSocksTunnel:
                 except OSError:
                     pass
             return
-                try:
+        try:
             if process.poll() is None:
                 process.terminate()
                 try:

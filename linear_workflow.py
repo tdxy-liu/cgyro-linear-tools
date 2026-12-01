@@ -201,9 +201,7 @@ def _render_h_slice_pages(info, slices, options, out, append_fn, warnings, data_
     from hview import prepare, comparison_pages
     import hreader
 
-    cache = {}
     entries = []
-    exported = set()
     frame = int(options.get('frame', -1))
     theta = int(options.get('theta', 0))
     pixels = int(options.get('pixels', 512))
@@ -218,17 +216,17 @@ def _render_h_slice_pages(info, slices, options, out, append_fn, warnings, data_
             warnings.append(label + ': 没有所选物种的 H 数据')
             continue
         for species in selected:
-            key = (index, species)
-            if key not in cache:
-                cache[key] = prepare(d['source'], frame, theta, species, pixels, case_index=index)
-            prepared = cache[key]
-            if key not in exported:
-                npz = out / f'H_{index + 1:03d}_s{species}.npz'
-                hreader.export_slice(npz, prepared['data'])
-                data_files.append(str(npz))
-                exported.add(key)
+            record = dict(source=d['source'], species=species, case_index=index, data=dict(cfg=d['cfg']))
             for mode in slices:
-                entries.append((prepared, mode))
+                entries.append((record, mode))
+
+    def load_entry(record):
+        index, species = record['case_index'], record['species']
+        prepared = prepare(record['source'], frame, theta, species, pixels, case_index=index)
+        npz = out / f'H_{index + 1:03d}_s{species}.npz'
+        hreader.export_slice(npz, prepared['data'])
+        data_files.append(str(npz))
+        return prepared
 
     max_cols = int(options.get('velocity_max_cols', DEFAULT_VELOCITY_MAX_COLS))
     for number, (page_title, fig) in enumerate(
@@ -237,6 +235,7 @@ def _render_h_slice_pages(info, slices, options, out, append_fn, warnings, data_
             phase_lines=options.get('phase_lines', True),
             signed_scale=options.get('signed_scale', 'symlog'),
             max_cols=max_cols,
+            prepare_entry=load_entry,
         ),
         1,
     ):

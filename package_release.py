@@ -6,6 +6,14 @@ from dependency_report import dependency_inventory
 
 HERE=Path(__file__).resolve().parent
 def build(destination,release_url=None):
+    identity=json.loads((HERE/'release.json').read_text(encoding='utf-8'))
+    if identity!=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON):
+        raise RuntimeError('Release identity mismatch')
+    changelog=(HERE/'CHANGELOG.md').read_text(encoding='utf-8')
+    heading='## '+VERSION+' — '
+    if heading not in changelog:
+        raise RuntimeError('Missing changelog entry for '+VERSION)
+    notes=changelog.split(heading,1)[1].split('\n',1)[1].split('\n## ',1)[0].strip()
     destination=Path(destination);destination.mkdir(parents=True,exist_ok=True)
     dependencies=dependency_inventory()
     (destination/'dependencies.json').write_text(json.dumps(dependencies,indent=2),encoding='utf-8')
@@ -25,13 +33,10 @@ def build(destination,release_url=None):
             manifest.append(dict(file=name,size=len(raw),sha256=hashlib.sha256(raw).hexdigest()))
     (destination/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     (destination/'SHA256SUMS').write_text('\n'.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name for p in (tarpath,zippath))+'\n')
-    identity=json.loads((HERE/'release.json').read_text())
-    if identity!=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON):
-        raise RuntimeError('Release identity mismatch')
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='合入最新绘图排版更新。在线更新支持与非线性工具一致的 HTTP、直连、SOCKS5、SSH 连接；默认 HTTP 代理为 http://47.102.120.146:18889，版本检查和安装包下载使用相同设置。本次按用户要求不运行测试。')
+              notes=notes)
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         if len(tar.getmembers())!=len(files):raise RuntimeError('Archive member count mismatch')

@@ -12,6 +12,8 @@ import csv
 import io
 import math
 from collections import defaultdict
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from matplotlib.figure import Figure
@@ -219,7 +221,8 @@ def time_pages(data, reference, start):
         yield f"时间演化 / {int(c['N_ENERGY'])}×{int(c['N_XI'])} / " + settings(c), finish(fig)
 
 
-def _prepare_velocity_entries(data, pixels, ion_species):
+def _velocity_entries(data, ion_species):
+    """Plan columns and species without allocating reconstructed velocity images."""
     entries = []
     for case_index, d in enumerate(data):
         if d['response'] is None:
@@ -242,25 +245,14 @@ def _prepare_velocity_entries(data, pixels, ion_species):
             )
             if not all(k in m for k in ('theta', 'xi_tp')):
                 raise ValueError('速度空间 NPZ 缺少 theta / xi_tp')
-            snap = Snapshot(m, np.sqrt(d['energy']), d['xi'], d['response'][[sp_idx]])
-            panel = snapshot_panel(snap, c['E_MAX'], pixels, species=0)
-            prepared = dict(
-                data=dict(
-                    response=d['response'][[sp_idx]],
-                    energy=d['energy'],
-                    xi=d['xi'],
-                    meta=m,
-                    cfg=c,
-                    time=d['t'][-1:],
-                ),
-                panel=panel,
+            record = dict(
+                data=dict(meta=m, cfg=c),
                 source=str(d['source']),
                 species=sp_idx,
-                pixels=pixels,
                 case_index=case_index,
             )
             for mode in ('amplitude', 'phase'):
-                entries.append((prepared, mode))
+                entries.append((record, mode))
     return entries
 
 
@@ -271,13 +263,26 @@ def velocity_pages(data, pixels=512, ion_species=0, phase_lines=True, max_cols=D
     the same `ky` as columns and rows as:
     离子幅值 -> 离子幅角 -> 电子幅值 -> 电子幅角.
     """
-    effective_max_cols = max_cols if max_rows is None else max_cols
-    entries = _prepare_velocity_entries(data, pixels, ion_species)
+    effective_max_cols = max_cols if max_rows is None else max_rows
+    entries = _velocity_entries(data, ion_species)
     if not entries:
         return
+
+    def load_entry(record):
+        d = data[record['case_index']]
+        response = d['response'][[record['species']]]
+        m, c = record['data']['meta'], record['data']['cfg']
+        snap = Snapshot(m, np.sqrt(d['energy']), d['xi'], response)
+        panel = snapshot_panel(snap, c['E_MAX'], pixels, species=0)
+        return dict(
+            record, pixels=pixels, panel=panel,
+            data=dict(response=response, energy=d['energy'], xi=d['xi'], meta=m, cfg=c, time=d['t'][-1:]),
+        )
+
     footnote = '末帧瞬时响应；先重建复响应再取幅值/幅角。白点为原生节点；SCALE_TRAP 改变时品红虚线仅作原几何参考。'
     for title, fig in hview.comparison_pages(
         entries, phase_lines=phase_lines, max_cols=effective_max_cols, footnote=footnote,
+        prepare_entry=load_entry,
     ):
         yield title.replace('H / φ 速度空间', '速度空间', 1), fig
 
@@ -366,20 +371,37 @@ def report(rows, options):
     pages = []
     warnings = []
     front = []
+    staging = TemporaryDirectory(prefix='.pages-', dir=out)
+
+    def store_pages(generated, target=None):
+        target = pages if target is None else target
+        try:
+            for title, fig in generated:
+                file = Path(staging.name) / f'{len(pages) + len(front):05d}.pdf'
+                try:
+                    finish(fig, preserve_lines=True)
+                    fig.savefig(file, format='pdf', dpi=DEFAULTS['export_dpi'], facecolor='white')
+                finally:
+                    fig.clear()
+                target.append((title, file))
+        finally:
+            if hasattr(generated, 'close'):
+                generated.close()
+
     try:
         if 'frequency' in kinds:
-            pages.extend(frequency_pages(data, axis))
+            store_pages(frequency_pages(data, axis))
             if not options.get('separate_grid_error', False):
-                pages.extend(heatmaps(data, reference))
+                store_pages(heatmaps(data, reference))
         if 'grid_error' in kinds:
-            pages.extend(heatmaps(data, reference))
+            store_pages(heatmaps(data, reference))
         if 'time' in kinds:
-            pages.extend(time_pages(data, reference, float(options.get('start', 20))))
+            store_pages(time_pages(data, reference, float(options.get('start', 20))))
         if 'velocity' in kinds:
             pixels = int(options.get('pixels', 512))
             if not 64 <= pixels <= 2048:
                 raise ValueError('重建采样数应在 64-2048 之间')
-            pages.extend(velocity_pages(
+            store_pages(velocity_pages(
                 data, pixels=pixels, ion_species=int(options.get('ion_species', 0)),
                 phase_lines=options.get('phase_lines', True),
                 max_cols=int(options.get('velocity_max_cols', DEFAULT_VELOCITY_MAX_COLS)),
@@ -395,7 +417,7 @@ def report(rows, options):
                 if not r['fields']:
                     warnings.append(r['label'] + ': 没有完整复电势历史，未做 DMD')
                     continue
-                pages.append(dmd_page(r, options, out))
+                store_pages([dmd_page(r, options, out)])
         if not pages:
             raise ValueError('\n'.join(warnings) or '所选算例不具备这些诊断的数据。检查 H / 场输出开关和下载选项。')
 
@@ -420,31 +442,38 @@ def report(rows, options):
                 f"缺少诊断条目：{len(warnings)}；参考网格：{grid[0]}×{grid[1]}。",
                 left=0.08, y=0.04,
             )
-            front.append(('目录', fig))
+            store_pages([('目录', fig)], front)
 
         allpages = front + pages
         toc = []
         with fitz.open() as book:
-            for i, (title, fig) in enumerate(allpages, 1):
-                pg = fig.text(
-                    0.96, 0.012, f'{i} / {len(allpages)}',
-                    ha='right', fontsize=8.0, color=DEFAULTS['muted_color'],
-                )
-                pg._cgyro_keep_size = True
-                finish(fig, preserve_lines=True)
-                fig.savefig(out / f'page_{i:03d}.png', dpi=DEFAULTS['export_dpi'], facecolor='white')
-                b = io.BytesIO()
-                fig.savefig(b, format='pdf', dpi=DEFAULTS['export_dpi'], facecolor='white')
-                fig.clear()
-                with fitz.open(stream=b.getvalue(), filetype='pdf') as page:
+            for i, (title, file) in enumerate(allpages, 1):
+                with fitz.open(file) as page:
+                    sheet = page[0]
+                    # Add the final page count with the same Matplotlib font/position,
+                    # after the data-heavy figures have already been released.
+                    number_fig = Figure(figsize=(sheet.rect.width / 72, sheet.rect.height / 72))
+                    try:
+                        pg = number_fig.text(
+                            0.96, 0.012, f'{i} / {len(allpages)}',
+                            ha='right', fontsize=8.0, color=DEFAULTS['muted_color'],
+                        )
+                        pg._cgyro_keep_size = True
+                        finish(number_fig, preserve_lines=True)
+                        with io.BytesIO() as b:
+                            number_fig.savefig(b, format='pdf', transparent=True, dpi=DEFAULTS['export_dpi'])
+                            with fitz.open(stream=b.getvalue(), filetype='pdf') as numbering:
+                                sheet.show_pdf_page(sheet.rect, numbering, 0)
+                    finally:
+                        number_fig.clear()
+                    sheet.get_pixmap(dpi=DEFAULTS['export_dpi'], alpha=False).save(out / f'page_{i:03d}.png')
                     book.insert_pdf(page)
                 toc.append([1, title, i])
             book.set_toc(toc)
             book.set_metadata({'title': 'CGYRO 线性诊断报告', 'author': 'CGYRO Linear Workbench'})
             book.save(out / 'report.pdf', deflate=True)
     finally:
-        for _, fig in front + pages:
-            fig.clear()
+        staging.cleanup()
 
     sources = [r['source'] for r in rows]
     columns = [

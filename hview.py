@@ -79,7 +79,7 @@ def _ky_key(prepared: dict) -> float:
 def _column_key(prepared: dict) -> tuple:
     """Stable sorting/grouping key for one parameter column within a fixed `ky` page."""
     cfg = prepared['data']['cfg']
-    meta = prepared['panel'].case.meta
+    meta = prepared['data'].get('meta', {})
     return (
         int(cfg.get('N_ENERGY', 0)),
         int(cfg.get('N_XI', 0)),
@@ -109,13 +109,46 @@ def _extract_case_params(prepared: dict) -> dict:
     }
 
 
-def _shared_and_column_headers(col_samples: list[dict]) -> tuple[list[str], list[str]]:
+def _varying_input_keys(records):
+    """Compare lightweight configs across a whole ky group, including other pages."""
+    configs = [record['data']['cfg'] for record in records]
+    names = set().union(*(cfg.keys() for cfg in configs))
+    return sorted(
+        name for name in names if name != 'KY' and len({
+            json.dumps(cfg.get(name), sort_keys=True, default=str) for cfg in configs
+        }) > 1
+    )
+
+
+def _case_label(prepared):
+    meta = prepared['data'].get('meta', {})
+    source = str(meta.get('case') or prepared.get('source', ''))
+    name = Path(source).name
+    index = prepared.get('case_index')
+    return f'#{index + 1} {name}' if index is not None and index >= 0 else name
+
+
+def _input_value(value):
+    if value is None:
+        return '—'
+    return format(value, '.12g') if isinstance(value, (int, float)) else str(value)
+
+
+def _shared_and_column_headers(col_samples: list[dict], varying_keys=None) -> tuple[list[str], list[str]]:
     """Hoist parameters shared by all columns to the subtitle; put differing parameters in column headers."""
     params = [_extract_case_params(sample) for sample in col_samples]
     varying = {
         key: len({p[key] for p in params}) > 1
         for key in ('grid', 'emax', 'beta', 'nu', 'trap', 't_end', 'theta')
     }
+    varying_keys = set(_varying_input_keys(col_samples) if varying_keys is None else varying_keys)
+    displayed_keys = {
+        'grid': {'N_ENERGY', 'N_XI'}, 'emax': {'E_MAX'},
+        'beta': {'BETAE_UNIT'}, 'nu': {'NU_EE'}, 'trap': {'SCALE_TRAP'},
+    }
+    for key, names in displayed_keys.items():
+        varying[key] |= bool(names & varying_keys)
+    extra_keys = sorted(varying_keys - set().union(*displayed_keys.values()))
     p0 = params[0]
     shared_parts = []
     if not varying['grid']:
@@ -132,7 +165,7 @@ def _shared_and_column_headers(col_samples: list[dict]) -> tuple[list[str], list
         shared_parts.append(f"$\\theta = {p0['theta']:.4g}$")
 
     headers = []
-    for idx, p in enumerate(params, 1):
+    for idx, (p, sample) in enumerate(zip(params, col_samples), 1):
         line1 = []
         line2 = []
         if varying['grid']:
@@ -151,9 +184,9 @@ def _shared_and_column_headers(col_samples: list[dict]) -> tuple[list[str], list
             line2.append(f"$\\theta={p['theta']:.4g}$")
         if p['gamma'] is not None:
             line2.append(f"$\\gamma={float(p['gamma']):.4f}$")
-        if not line1 and not line2:
-            line1.append(f'算例 {idx}')
-        parts = [', '.join(line1)] if line1 else []
+        line1.extend(f"{key}={_input_value(sample['data']['cfg'].get(key))}" for key in extra_keys)
+        parts = [_case_label(sample) or f'算例 {idx}']
+        parts.extend(', '.join(line1[start:start + 2]) for start in range(0, len(line1), 2))
         if line2:
             parts.append(', '.join(line2))
         headers.append('\n'.join(parts))
@@ -426,8 +459,14 @@ def _render_ky_matrix_figure(
     extra_w = 0.75 if ncols == 1 else 0.55
     extra_h = 0.35 if nrows >= 4 else 0.20
 
+    width, height = panel_size(nrows, ncols, report=True, velocity=True, extra_width=extra_w, extra_height=extra_h)
+    header_lines = max(len(text.splitlines()) for text in col_headers)
+    header_space = 0.18 * max(0, header_lines - 2)
+    # Keep the data panels at their original size when parameter labels need more room.
+    for edge in ('top', 'bottom'):
+        margins[edge] *= height / (height + header_space)
     fig = Figure(
-        figsize=panel_size(nrows, ncols, report=True, velocity=True, extra_width=extra_w, extra_height=extra_h),
+        figsize=(width, height + header_space),
         dpi=DEFAULTS['figure_dpi'],
     )
     axes = np.asarray(fig.subplots(nrows, ncols, squeeze=False))
@@ -497,8 +536,24 @@ def _paginate_columns(columns: list, max_cols: int) -> list[list]:
     return chunks
 
 
+def _prepare_page_columns(columns, prepare_entry):
+    """Load each case/species once on this page, shared by its component rows."""
+    cache = {}
+    loaded = []
+    for cells in columns:
+        page_cells = {}
+        for key, record in cells.items():
+            identity = id(record)
+            if identity not in cache:
+                cache[identity] = prepare_entry(record)
+            page_cells[key] = cache[identity]
+        loaded.append(page_cells)
+    return loaded
+
+
 def comparison_pages(
     entries, phase_lines=True, signed_scale='symlog', max_cols=DEFAULT_MAX_COLS, footnote=None,
+    *, prepare_entry=None,
 ):
     """Paginate H/φ velocity-space entries by distinct `ky`.
 
@@ -508,6 +563,8 @@ def comparison_pages(
     - Columns = different parameter cases sharing that `ky`.
     - Rows = species × component in canonical order:
       离子幅值 -> 离子幅角 -> 电子幅值 -> 电子幅角 (plus real/imag if requested).
+    When prepare_entry is supplied, entries contain only metadata until their page
+    is rendered. The consumer must save/release each figure before requesting another.
     """
     if not entries:
         return
@@ -528,6 +585,7 @@ def comparison_pages(
                 row_keys[rk] = prepared['data']['cfg']
 
         ordered_cols = [cols_map[k] for k in sorted(cols_map.keys())]
+        varying_keys = _varying_input_keys([next(iter(cells.values())) for cells in ordered_cols])
         mode_rank = {m: i for i, m in enumerate(MODE_ORDER)}
         ordered_rows = [
             (sp_idx, mode, row_keys[(sp_idx, mode)])
@@ -540,8 +598,9 @@ def comparison_pages(
         col_chunks = _paginate_columns(ordered_cols, max_cols)
         total_pages = len(col_chunks)
         for page_idx, chunk in enumerate(col_chunks, 1):
-            samples = [next(iter(cell_map.values())) for cell_map in chunk]
-            shared_parts, col_headers = _shared_and_column_headers(samples)
+            page_columns = _prepare_page_columns(chunk, prepare_entry) if prepare_entry else chunk
+            samples = [next(iter(cell_map.values())) for cell_map in page_columns]
+            shared_parts, col_headers = _shared_and_column_headers(samples, varying_keys)
             sub_parts = [f"$k_y = {ky_val:g}$"]
             if len(chunk) > 1:
                 sub_parts.append(f'共 {len(chunk)} 组参数（按列对比）')
@@ -552,7 +611,7 @@ def comparison_pages(
             title = r'$H / \phi$ 速度空间响应 ($R_s = H_{s,\mathrm{code}}/\phi_{\mathrm{ref}}$)'
             fig = _render_ky_matrix_figure(
                 ordered_rows,
-                chunk,
+                page_columns,
                 col_headers,
                 title=title,
                 subtitle='  |  '.join(sub_parts),
@@ -564,6 +623,7 @@ def comparison_pages(
                 f' ({page_idx}/{total_pages})' if total_pages > 1 else ''
             )
             yield page_label, fig
+            del page_columns, samples, fig
 
 
 def comparison_figure(entries, phase_lines=True, signed_scale='symlog', columns=DEFAULT_MAX_COLS):

@@ -4,7 +4,7 @@
 
 发布前在锁定依赖的 Linux 环境运行单元测试和 GUI 检查，保存验证记录。项目不启用 GitHub Actions，本地验证记录见 VALIDATION.md。
 
-1. 同时更新 `version.py`、`release.json` 和 `CHANGELOG.md`。
+1. 更新 `release.json` 和 `CHANGELOG.md`；`version.py`、窗口版本和发布清单均读取 `release.json`，不再单独填写版本号。打包自动提取对应版本的更新说明。
 2. 执行单元测试及真实 DISPLAY 下的 `check_environment.py --gui` 与 `tests/audit_workflow.py --screenshots --output /path/to/qa --fixture /path/to/slice.npz`。逐页检查截图；测试记录应包含中文渲染、两个窗口尺寸、侧栏、滚动和 H 导出，不以窗口能启动代替显示验证。科学数据集不放入仓库；有真实数据时另跑 smoke_h_gui.py / smoke_existing.py。
 3. 涉及界面语言时，再执行 `tests/check_i18n_workflow.py`，验证中英文切换、英文参数搜索与重启记忆。
 
@@ -12,16 +12,17 @@
 
 ```bash
 python -m pip install -r requirements.txt -c constraints.txt
-python package_release.py --destination dist --release-url https://github.com/tdxy-liu/cgyro-linear-tools/releases/download/v0.5.3
+python package_release.py --destination dist --release-url https://github.com/tdxy-liu/cgyro-linear-tools/releases/download/v0.5.8
 ```
 
-5. 将对应提交标记为 `v0.5.3` 并发布 Release。上传以下五项，不要修改打包后的 ZIP：
+5. 将对应提交标记为 `v0.5.8` 并发布 Release。上传以下六项，不要修改打包后的 ZIP：
 
 - `CGYRO_Linear_Workbench_Linux.tar.gz`
 - `CGYRO_Linear_Workbench_Linux.zip`
 - `linear-update.json`
 - `SHA256SUMS`
 - `dependencies.json`
+- `manifest.json`
 
 6. 在旧版客户端点击“设置 → 在线更新 → 检查更新”，核对版本、说明与包哈希；下载校验后点击启用，重启确认。不要用 GitHub 自动生成的 Source code ZIP 替代发布 ZIP。
 
