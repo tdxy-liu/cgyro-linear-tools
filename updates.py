@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 import zipfile
 from core import DATA, HERE, dump, read
 from version import APP_ID, VERSION
+from update_connection import UpdateOpener, UpdateConnectionError
 DEFAULT_REPOSITORY = 'tdxy-liu/cgyro-linear-tools'
 
 MAX_ARCHIVE = 128 * 1024**2
@@ -38,6 +39,7 @@ class UpdateError(RuntimeError):
         'forbidden': '更新服务器拒绝访问，请检查发布源及网络访问权限。',
         'http': '更新服务器返回错误，请稍后重试。',
         'network': '无法连接更新服务器，请检查网络和代理设置。',
+        'proxy': '无法建立更新代理连接，请检查“更新连接”中的地址或 SSH 设置。',
     }
 
     def __init__(self, code, host, stage, status=None):
@@ -48,12 +50,14 @@ class UpdateError(RuntimeError):
 def network_call(fn, url, stage):
     try:
         return fn()
-    except (URLError, socket.gaierror, TimeoutError, ssl.SSLError, ConnectionError) as error:
+    except (URLError, socket.gaierror, TimeoutError, ssl.SSLError, ConnectionError, UpdateConnectionError) as error:
         reason = error.reason if isinstance(error, URLError) else error
         status = error.code if isinstance(error, HTTPError) else None
         if status:
             limited=status==429 or (status==403 and error.headers and error.headers.get('X-RateLimit-Remaining')=='0')
             code = 'rate_limit' if limited else 'forbidden' if status==403 else 'http'
+        elif isinstance(reason, UpdateConnectionError):
+            code = 'proxy'
         elif isinstance(reason, socket.gaierror):
             code = 'dns'
         elif isinstance(reason, TimeoutError):
@@ -88,14 +92,15 @@ class HTTPSOnly(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 def opener():
-    # Standard HTTPS_PROXY / NO_PROXY supported; no bundled third-party proxy.
-    return urllib.request.build_opener(HTTPSOnly())
+    return UpdateOpener(HTTPSOnly())
 
 def get_json(url):
     req = urllib.request.Request(https(url), headers={'User-Agent':'CGYRO-Linear/'+VERSION, 'Accept':'application/json'})
-    with network_call(lambda:opener().open(req,timeout=20),url,'manifest') as res:
-        https(res.geturl())
-        raw=network_call(lambda:res.read(2*1024**2+1),url,'manifest')
+    def fetch():
+        with opener().open(req,timeout=20) as res:
+            https(res.geturl())
+            return res.read(2*1024**2+1)
+    raw=network_call(fetch,url,'manifest')
     if len(raw)>2*1024**2: raise ValueError('发布清单过大')
     return json.loads(raw)
 
@@ -139,12 +144,15 @@ def download(m, progress=lambda s:None):
     path=Path(name);digest=hashlib.sha256();total=0
     try:
         req=urllib.request.Request(m['url'],headers={'User-Agent':'CGYRO-Linear/'+VERSION})
-        with network_call(lambda:opener().open(req,timeout=30),m['url'],'download') as res, path.open('wb') as f:
-            https(res.geturl())
-            while chunk:=network_call(lambda:res.read(1024**2),m['url'],'download'):
-                total+=len(chunk)
-                if total>m['size']: raise ValueError('下载尺寸超出发布清单')
-                f.write(chunk);digest.update(chunk);progress(f'下载 {total/1024**2:.1f} / {m["size"]/1024**2:.1f} MiB')
+        def transfer():
+            nonlocal total
+            with opener().open(req,timeout=30) as res, path.open('wb') as f:
+                https(res.geturl())
+                while chunk:=res.read(1024**2):
+                    total+=len(chunk)
+                    if total>m['size']: raise ValueError('下载尺寸超出发布清单')
+                    f.write(chunk);digest.update(chunk);progress(f'下载 {total/1024**2:.1f} / {m["size"]/1024**2:.1f} MiB')
+        network_call(transfer,m['url'],'download')
         if total!=m['size'] or digest.hexdigest()!=m['sha256']: raise ValueError('下载校验失败')
         return path
     except BaseException:

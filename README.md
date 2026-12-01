@@ -114,7 +114,7 @@ bash ~/bin/CGYRO-Linear-Tools.sh
 
 独立发布源 tdxy-liu/cgyro-linear-tools。在 **设置 → 在线更新** 执行检查、下载校验、启用，关闭并重启生效。支持回退和离线包；启动失败可用 bash start_linux.sh --original。
 
-更新校验应用 ID、版本、大小、SHA256、压缩包路径及依赖。输入、结果、环境与原安装保留，不自动升级 pip 依赖。使用系统 HTTPS_PROXY / NO_PROXY，不预设第三方代理。维护说明见 [RELEASING.md](RELEASING.md)。
+更新校验应用 ID、版本、大小、SHA256、压缩包路径及依赖。输入、结果、环境与原安装保留，不自动升级 pip 依赖。在线更新中的“更新连接”与非线性工具 v0.3.7 一致：默认 HTTP 代理为 `http://47.102.120.146:18889`，也可选择直连、SOCKS5 或 SSH 中转。设置只影响工具更新，HTTPS 证书校验保持开启。首次沿用 `~/.cgyro_comparison_tool/update_connection.json` 中已保存的连接；之后独立保存到 `CGYRO_WORKBENCH_HOME/update_connection.json`。维护说明见 [RELEASING.md](RELEASING.md)。
 
 DNS、连接超时、TLS 和 HTTP 错误分别显示原因，脱敏诊断保存在工作目录 updates/last_error.json。不能联网时，可从可联网的电脑取得相同发布版本的 ZIP 和 linear-update.json，在“导入更新包”中选择两者。安装中断后可重新导入相同包，校验已有文件后恢复启用记录。
 

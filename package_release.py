@@ -31,7 +31,7 @@ def build(destination,release_url=None):
     feed=dict(app_id=APP_ID,version=VERSION,min_python=MIN_PYTHON,size=zippath.stat().st_size,
               sha256=hashlib.sha256(zippath.read_bytes()).hexdigest(),
               url=(release_url or 'https://github.com/OWNER/REPOSITORY/releases/download/v'+VERSION).rstrip('/')+'/'+zippath.name,
-              notes='内存默认使用服务器配置，可切换手动设置。作业结果直接载入绘图，失败算例支持逐例修改后生成重算项目。H/φ 图支持离子与电子选择；PDF 预览支持缩放、平移和独立大图窗口。缺失输出提示列出文件名及补齐方法。')
+              notes='合入最新绘图排版更新。在线更新支持与非线性工具一致的 HTTP、直连、SOCKS5、SSH 连接；默认 HTTP 代理为 http://47.102.120.146:18889，版本检查和安装包下载使用相同设置。本次按用户要求不运行测试。')
     (destination/('linear-update.json' if release_url else 'linear-update.template.json')).write_text(json.dumps(feed,ensure_ascii=False,indent=2),encoding='utf-8')
     with tarfile.open(tarpath) as tar:
         if len(tar.getmembers())!=len(files):raise RuntimeError('Archive member count mismatch')

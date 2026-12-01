@@ -31,4 +31,4 @@ python package_release.py --destination dist --release-url https://github.com/td
 
 回退：在在线更新页点击“回退上一版”，下次启动生效。更新程序无法进入界面时运行 `bash start_linux.sh --original`，从原始安装进入回退页。更新进程异常退出时，原始启动器也会自动返回原始安装。
 
-仅支持稳定语义版本 `major.minor.patch`，通过 GitHub latest Release 查询，不自动安装预发布版。未配置私有仓库凭据；当前发布通道使用公开仓库。网络使用系统 HTTPS_PROXY / NO_PROXY，证书验证保持开启。
+仅支持稳定语义版本 `major.minor.patch`，通过 GitHub latest Release 查询，不自动安装预发布版。未配置私有仓库凭据；当前发布通道使用公开仓库。更新连接支持 HTTP CONNECT、直连、SOCKS5、SSH 中转，与非线性工具 v0.3.7 保持一致；默认 HTTP 代理为 `http://47.102.120.146:18889`。直连模式沿用系统网络设置，显式代理不会被 NO_PROXY 绕过，证书验证保持开启。

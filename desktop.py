@@ -102,8 +102,11 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
         self.update_repo=tk.StringVar(value=cfg.get('repository',''));self.update_url=tk.StringVar(value=cfg.get('manifest_url',''))
         for label,var in [('GitHub 仓库 (owner/repository) ',self.update_repo),('更新清单 URL（可选）',self.update_url)]:
             row=ttk.Frame(source);row.pack(fill='x',pady=6);ttk.Label(row,text=label,width=38).pack(side='left');ttk.Entry(row,textvariable=var).pack(side='left',fill='x',expand=True)
+        from update_connection_ui import UpdateConnectionEditor
+        self.update_connection_editor=UpdateConnectionEditor(tab)
+        self.update_connection_editor.pack(fill='x',pady=10)
         row=FlowRow(tab);row.pack(fill='x',pady=10)
-        self.button(row,'保存发布源',self.save_update_source);self.button(row,'检查更新',self.check_update,True)
+        self.button(row,'保存设置',self.save_update_source);self.button(row,'检查更新',self.check_update,True)
         self.button(row,'下载并校验',self.stage_update);self.button(row,'启用更新',self.activate_update)
         self.button(row,'回退上一版',self.rollback_update);self.button(row,'导入更新包…',self.offline_update)
         self.update_message=tk.StringVar(value='发布源尚未配置。' if not any(cfg.values()) else '尚未检查更新')
@@ -113,8 +116,10 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
 
     def save_update_source(self):
         import updates
+        self.update_connection_editor.config_value()
         updates.save_source(self.update_repo.get().strip(),self.update_url.get().strip());self.release_candidate=None
-        self.update_message.set('发布源已保存。点击检查更新。')
+        self.update_connection_editor.save()
+        self.update_message.set('更新设置已保存')
 
     def check_update(self):
         import updates
@@ -137,6 +142,7 @@ class Workbench(ScanUI, JobUI, WorkflowUI, tk.Tk):
         import updates
         m=self.release_candidate
         if not m or not m['available']:raise ValueError('先检查发布源，确认有更高版本')
+        self.update_connection_editor.save()
         self.run('下载并校验更新',lambda:updates.install(m,self.update_progress),self.staged_update,on_error=self.update_failed)
 
     def staged_update(self,r):self.update_message.set(f"{r['version']} 已校验，点击「启用更新」后下次启动生效。\n{r['path']}")
