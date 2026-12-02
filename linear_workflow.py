@@ -11,7 +11,6 @@ import numpy as np
 from core import DATA, dump, parse_input, gen_config
 from plot_style import DEFAULTS
 
-MAX_SOURCES = 200
 DEFAULT_VELOCITY_MAX_COLS = 4
 
 # id, visible title, physical group, backend, required output family
@@ -251,8 +250,6 @@ def generate(sources, keys, options):
     """Build exactly the selected diagnostics, with one resulting preview PDF."""
     if not sources or not keys:
         raise ValueError('先选择数据和绘图内容')
-    if len(sources) > MAX_SOURCES:
-        raise ValueError(f'单次最多选择 {MAX_SOURCES} 个算例')
     if not set(keys) <= ITEMS.keys():
         raise ValueError('不支持的线性绘图选项')
     info, available = availability(sources)

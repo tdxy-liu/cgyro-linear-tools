@@ -510,7 +510,6 @@
     "ky_flux 通量输出": "ky_flux flux output",
     "磁几何输出": "Magnetic geometry output",
     "先选择数据和绘图内容": "Select data and diagnostics first",
-    "单次最多选择 200 个算例": "Select at most 200 cases at a time",
     "不支持的线性绘图选项": "Unsupported linear plot option",
     "算例对比": "Case comparison",
     "CGYRO 线性诊断": "CGYRO linear diagnostics",
